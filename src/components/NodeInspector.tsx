@@ -1,0 +1,451 @@
+import { useMemo } from 'react';
+import { CATEGORY_HEX } from '../lib/graphLayout';
+import {
+  projectNodeInspector,
+  type InspectorRelation,
+} from '../lib/inspectorProjection';
+import type { FileStatus, GraphNode, NodeCategory, NormalizedGraph } from '../types/registry';
+
+export interface NodeInspectorProps {
+  node: GraphNode | null;
+  graph: NormalizedGraph | null;
+  isFocusActive: boolean;
+  onToggleFocus: () => void;
+  onNavigateNode: (nodeId: string) => void;
+  onCloseDrawer: () => void;
+}
+
+const CATEGORY_LABELS: Record<NodeCategory, string> = {
+  pages: 'Page',
+  components: 'Component',
+  functionalities: 'Functionality',
+  stylesheets: 'Stylesheet',
+  assets: 'Asset',
+  external: 'External',
+};
+
+const FILE_STATUS_COLOR: Record<FileStatus, string> = {
+  valid: 'var(--status-valid)',
+  unverified: 'var(--status-stale)',
+  missing: 'var(--status-missing)',
+  virtual: 'var(--status-virtual)',
+};
+
+const FILE_STATUS_LABEL: Record<FileStatus, string> = {
+  valid: 'Verified on disk',
+  unverified: 'Unverified status',
+  missing: 'Missing file',
+  virtual: 'Virtual / external node',
+};
+
+function formatEdgeKind(kind: InspectorRelation['kind']): string {
+  return kind.replace(/_/g, ' ');
+}
+
+function RelationChips({
+  title,
+  relations,
+  onNavigateNode,
+}: {
+  title: string;
+  relations: InspectorRelation[];
+  onNavigateNode: (nodeId: string) => void;
+}) {
+  if (relations.length === 0) return null;
+
+  return (
+    <div className="ag-inspector-group">
+      <div className="ag-inspector-group-label">
+        <span>{title}</span>
+        <span className="tabular-nums">{relations.length}</span>
+      </div>
+      <div className="ag-rel-list">
+        {relations.map((rel) => (
+          <button
+            key={`${rel.nodeId}-${rel.kind}`}
+            type="button"
+            className="ag-rel-chip"
+            onClick={() => onNavigateNode(rel.nodeId)}
+            title={`Select and center ${rel.label} (${rel.nodeId})`}
+          >
+            <span className="ag-rel-chip-main">
+              <span
+                className="ag-node-circle"
+                style={{ backgroundColor: CATEGORY_HEX[rel.category] }}
+                aria-hidden="true"
+              />
+              <span className="ag-rel-chip-label">{rel.label}</span>
+            </span>
+            <span className="ag-rel-chip-kind">{formatEdgeKind(rel.kind)}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TokenGroup({
+  title,
+  items,
+  tone = 'neutral',
+}: {
+  title: string;
+  items: string[];
+  tone?: 'neutral' | 'warn';
+}) {
+  if (items.length === 0) return null;
+
+  return (
+    <div className="ag-inspector-group">
+      <div className="ag-inspector-group-label">
+        <span>{title}</span>
+        <span className="tabular-nums">{items.length}</span>
+      </div>
+      <div className="ag-token-list">
+        {items.map((item, index) => (
+          <code
+            key={`${title}-${index}`}
+            className={tone === 'warn' ? 'ag-inspector-token ag-inspector-token-warn' : 'ag-inspector-token'}
+          >
+            {item}
+          </code>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function NodeInspector({
+  node,
+  graph,
+  isFocusActive,
+  onToggleFocus,
+  onNavigateNode,
+  onCloseDrawer,
+}: NodeInspectorProps) {
+  const projection = useMemo(() => {
+    if (!node || !graph) return null;
+    return projectNodeInspector(node, graph);
+  }, [node, graph]);
+
+  if (!node || !projection) {
+    return (
+      <aside className="ag-inspector" aria-label="Node Inspector">
+        <div className="ag-inspector-empty">
+          <button
+            type="button"
+            className="ag-icon-btn ag-inspector-empty-close"
+            onClick={onCloseDrawer}
+            aria-label="Collapse node inspector"
+            title="Collapse inspector"
+          >
+            ×
+          </button>
+          <span className="ag-inspector-empty-orb" aria-hidden="true">
+            <span className="ag-inspector-empty-core" />
+          </span>
+          <h2 className="ag-inspector-empty-title">No Node Selected</h2>
+          <p className="ag-inspector-empty-tips">
+            Click a circular node to inspect Levels 1–4 · Double-click to Focus 1-hop · Press{' '}
+            <kbd className="ag-kbd-inline">Ctrl+K</kbd> to search
+          </p>
+        </div>
+      </aside>
+    );
+  }
+
+  const { level1, level2, level3, level4 } = projection;
+  const inCount = level3.incoming.length;
+  const outCount = level3.outgoing.length;
+  const issueCount = level3.issues.length;
+  const degreeCount = inCount + outCount;
+  const fileHashEntries = Object.entries(level4.fileHashes);
+
+  return (
+    <aside className="ag-inspector" aria-label="Node Inspector">
+      <header className="ag-inspector-header">
+        <div className="ag-inspector-title-row">
+          <div className="ag-inspector-identity">
+            <span
+              className="ag-node-circle ag-inspector-cat-dot"
+              style={{ backgroundColor: CATEGORY_HEX[level1.category] }}
+              aria-hidden="true"
+            />
+            <h2 className="ag-inspector-title" title={level1.label}>
+              {level1.label}
+            </h2>
+          </div>
+
+          <div className="ag-inspector-header-actions">
+            <button
+              type="button"
+              className={
+                isFocusActive
+                  ? 'ag-inspector-focus-btn ag-inspector-focus-btn-active'
+                  : 'ag-inspector-focus-btn'
+              }
+              aria-pressed={isFocusActive}
+              onClick={onToggleFocus}
+              title={
+                isFocusActive
+                  ? 'Exit 1-hop neighborhood Focus Mode'
+                  : 'Isolate 1-hop neighborhood around this node'
+              }
+            >
+              Focus
+            </button>
+            <button
+              type="button"
+              className="ag-icon-btn"
+              onClick={onCloseDrawer}
+              aria-label="Close node inspector"
+              title="Close inspector"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+
+        <div className="ag-inspector-badges">
+          <span className="ag-inspector-badge">{CATEGORY_LABELS[level1.category]}</span>
+          <span className="ag-inspector-status" title={FILE_STATUS_LABEL[level1.fileStatus]}>
+            <span
+              className="ag-dot"
+              style={{ backgroundColor: FILE_STATUS_COLOR[level1.fileStatus] }}
+              aria-hidden="true"
+            />
+            <span>{level1.fileStatus}</span>
+          </span>
+          {level1.autoDiscovered ? (
+            <span className="ag-inspector-badge">auto-discovered</span>
+          ) : null}
+        </div>
+      </header>
+
+      <dl className="ag-inspector-stats tabular-nums" aria-label="Node topology counts">
+        <div className="ag-inspector-stat">
+          <dt>In</dt>
+          <dd>{inCount}</dd>
+        </div>
+        <div className="ag-inspector-stat">
+          <dt>Out</dt>
+          <dd>{outCount}</dd>
+        </div>
+        <div className="ag-inspector-stat">
+          <dt>Issues</dt>
+          <dd style={{ color: issueCount > 0 ? 'var(--status-missing)' : undefined }}>
+            {issueCount}
+          </dd>
+        </div>
+        <div className="ag-inspector-stat">
+          <dt>Degree</dt>
+          <dd>{degreeCount}</dd>
+        </div>
+      </dl>
+
+      <div key={level1.id} className="ag-inspector-scroll">
+        <details className="ag-inspector-section" open>
+          <summary className="ag-inspector-summary">
+            <span>L1 — Overview</span>
+          </summary>
+          <div className="ag-inspector-body">
+            <div className="ag-inspector-kv">
+              <span className="ag-inspector-key">ID</span>
+              <code className="ag-inspector-mono">{level1.id}</code>
+            </div>
+
+            {level1.relevantFiles.length > 0 ? (
+              <div className="ag-inspector-group">
+                <span className="ag-inspector-group-label">
+                  {level1.relevantFiles.length > 1 ? 'Relevant Files' : 'File Location'}
+                </span>
+                <div className="ag-inspector-files">
+                  {level1.relevantFiles.map((file) => (
+                    <code key={file} className="ag-inspector-mono ag-inspector-file-path">
+                      {file}
+                    </code>
+                  ))}
+                </div>
+              </div>
+            ) : level1.fileLocation ? (
+              <div className="ag-inspector-group">
+                <span className="ag-inspector-group-label">File Location</span>
+                <code className="ag-inspector-mono ag-inspector-file-path">
+                  {level1.fileLocation}
+                </code>
+              </div>
+            ) : null}
+
+            <div className="ag-inspector-group">
+              <span className="ag-inspector-group-label">Description</span>
+              <p className="ag-inspector-prose">
+                {level1.description || 'No architectural description recorded.'}
+              </p>
+            </div>
+          </div>
+        </details>
+
+        <details className="ag-inspector-section" open={level2.hasAny}>
+          <summary className="ag-inspector-summary">
+            <span>L2 — Interface</span>
+          </summary>
+          <div className="ag-inspector-body">
+            {!level2.hasAny ? (
+              <p className="ag-inspector-muted">No interface contract metadata recorded.</p>
+            ) : (
+              <>
+                {level2.packageName ? (
+                  <div className="ag-inspector-kv">
+                    <span className="ag-inspector-key">Package</span>
+                    <code className="ag-inspector-mono">{level2.packageName}</code>
+                  </div>
+                ) : null}
+
+                {level2.functionalityType ? (
+                  <div className="ag-inspector-kv">
+                    <span className="ag-inspector-key">Type</span>
+                    <code className="ag-inspector-mono">{level2.functionalityType}</code>
+                  </div>
+                ) : null}
+
+                {level2.assetType ? (
+                  <div className="ag-inspector-kv">
+                    <span className="ag-inspector-key">Asset Type</span>
+                    <code className="ag-inspector-mono">{level2.assetType}</code>
+                  </div>
+                ) : null}
+
+                {level2.stylingMethodology ? (
+                  <div className="ag-inspector-kv">
+                    <span className="ag-inspector-key">Methodology</span>
+                    <code className="ag-inspector-mono">{level2.stylingMethodology}</code>
+                  </div>
+                ) : null}
+
+                {level2.props.length > 0 ? (
+                  <div className="ag-inspector-group">
+                    <div className="ag-inspector-group-label">
+                      <span>Props</span>
+                      <span className="tabular-nums">{level2.props.length}</span>
+                    </div>
+                    <div className="ag-prop-list">
+                      {level2.props.map((prop) => (
+                        <div key={prop.key} className="ag-prop-row">
+                          <code className="ag-prop-key">{prop.key}</code>
+                          {prop.value ? (
+                            <code className="ag-prop-val">{prop.value}</code>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                <TokenGroup title="API Endpoints" items={level2.apiEndpoints} />
+                <TokenGroup title="Database Entities" items={level2.databaseEntities} />
+                <TokenGroup title="CSS Variables" items={level2.cssVariables} />
+                <TokenGroup title="CSS Classes" items={level2.cssClasses} />
+                <TokenGroup title="CSS Selectors" items={level2.cssSelectors} />
+                <TokenGroup
+                  title="Potential Overrides"
+                  items={level2.potentialOverrides}
+                  tone="warn"
+                />
+              </>
+            )}
+          </div>
+        </details>
+
+        <details className="ag-inspector-section" open>
+          <summary className="ag-inspector-summary">
+            <span>L3 — Relationships</span>
+            <span className="ag-inspector-summary-count tabular-nums">
+              {inCount + outCount}
+            </span>
+          </summary>
+          <div className="ag-inspector-body">
+            {inCount === 0 && outCount === 0 && issueCount === 0 ? (
+              <p className="ag-inspector-muted">No incoming or outgoing connections.</p>
+            ) : (
+              <>
+                <RelationChips
+                  title="Incoming"
+                  relations={level3.incoming}
+                  onNavigateNode={onNavigateNode}
+                />
+                <RelationChips
+                  title="Outgoing"
+                  relations={level3.outgoing}
+                  onNavigateNode={onNavigateNode}
+                />
+                {issueCount > 0 ? (
+                  <div className="ag-inspector-group">
+                    <div className="ag-inspector-group-label">
+                      <span>Diagnostics</span>
+                      <span className="tabular-nums">{issueCount}</span>
+                    </div>
+                    <ul className="ag-inspector-issue-list">
+                      {level3.issues.map((issue, idx) => (
+                        <li
+                          key={`${issue.type}-${issue.targetId ?? idx}`}
+                          className="ag-inspector-issue-item"
+                        >
+                          <span className="ag-diag-badge" data-type={issue.type}>
+                            {issue.type === 'missing_file' ? 'missing' : 'broken ref'}
+                          </span>
+                          <span className="ag-inspector-issue-msg">{issue.message}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </>
+            )}
+          </div>
+        </details>
+
+        <details className="ag-inspector-section">
+          <summary className="ag-inspector-summary">
+            <span>L4 — Metadata &amp; Raw JSON</span>
+          </summary>
+          <div className="ag-inspector-body">
+            {level4.implementationNotes ? (
+              <div className="ag-inspector-group">
+                <span className="ag-inspector-group-label">Implementation Notes</span>
+                <p className="ag-inspector-prose">{level4.implementationNotes}</p>
+              </div>
+            ) : null}
+
+            {level4.fileHash ? (
+              <div className="ag-inspector-kv">
+                <span className="ag-inspector-key">File Hash</span>
+                <code className="ag-inspector-mono">{level4.fileHash}</code>
+              </div>
+            ) : null}
+
+            {fileHashEntries.length > 0 ? (
+              <div className="ag-inspector-group">
+                <span className="ag-inspector-group-label">File Hashes</span>
+                <div className="ag-prop-list">
+                  {fileHashEntries.map(([path, hash]) => (
+                    <div key={path} className="ag-prop-row">
+                      <code className="ag-prop-key">{path}</code>
+                      <code className="ag-prop-val">{hash}</code>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            <div className="ag-inspector-group">
+              <span className="ag-inspector-group-label">Canonical Record JSON</span>
+              <pre className="ag-inspector-json">
+                <code>{level4.rawJson}</code>
+              </pre>
+            </div>
+          </div>
+        </details>
+      </div>
+    </aside>
+  );
+}
