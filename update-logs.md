@@ -9,3 +9,9 @@
 - **Removed FastAPI backend** from `.gsd/SPEC.md`, `.gsd/REQUIREMENTS.md`, `.gsd/ROADMAP.md`, and `.gsd/DECISIONS.md` (`DECISION-005`): `AG-CF.Graph` now runs as a single-process Vite + React + TypeScript localhost app reading canonical `ProjectIntelligence/Project/` & `backups/` JSON files directly via a minimal Vite local bridge, keeping Python script delegation (`transaction_manager.py`, `project_scanner.py`, `registry_validator.py`) solely for approved maintenance/rollback CLI triggers.
 - **Added `.gsd/DESIGN.md`** (*Obsidian Telemetry Workbench*, `Operate` mode) from the user's 4 UI references: strictly **circular graph nodes**, matte black/charcoal grayscale surfaces (`#090a0c`–`#1a1d24`), `1px` hairlines (`#252832`), and restrained purple (`#8b5cf6`) accents on logo, active states, and primary summary card only.
 - **Created Phase 1 plans**: `.gsd/phases/1/RESEARCH.md`, `.gsd/phases/1/1-PLAN.md` (Wave 1), and `.gsd/phases/1/2-PLAN.md` (Wave 2).
+
+## 2026-12-17 — Phase 1 Plan 1.1 Executed (Foundation & Canonical Graph Normalizer)
+- Scaffolded lean Vite 8 + React 19 + TypeScript 7 + Vitest 5 workspace bound to `127.0.0.1` (`package.json`, `tsconfig.json`, `vite.config.ts`, `index.html`, `.gitignore`).
+- Implemented `.gsd/DESIGN.md` Obsidian Telemetry Workbench tokens (`src/styles/tokens.css`) and minimal dark bootstrap shell (`src/main.tsx`, `src/App.tsx`).
+- Defined canonical `ProjectIntelligence` schemas (`src/types/registry.ts`) and pure circular-graph normalizer `normalizeProjectRegistries` (`src/lib/normalizeGraph.ts`) with bidirectional & `ext:` edge deduplication, degree-clamped circular radii (`6..22`), and `broken_reference` / `missing_file` diagnostics.
+- Verified with `npx tsc --noEmit` (0 errors), `npm run build` (`dist/` generated), and `npx vitest run` (5/5 passing tests in `src/lib/__tests__/normalizeGraph.test.ts`).
