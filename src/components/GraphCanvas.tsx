@@ -8,6 +8,15 @@ import {
 } from 'react';
 import Sigma from 'sigma';
 import {
+  extremityArrow,
+  layerFill,
+  layerPlain,
+  pathLine,
+  pathLoop,
+  sdfCircle,
+} from 'sigma/rendering';
+import type { PrimitivesDeclaration } from 'sigma/types';
+import {
   buildGraphologyGraph,
   type LayoutMode,
   type SigmaEdgeAttributes,
@@ -15,7 +24,8 @@ import {
 } from '../lib/graphLayout';
 import { computeNeighborhood } from '../lib/graphQuery';
 import {
-  DARK_SIGMA_PRIMITIVES,
+  DARK_LABEL_COLOR,
+  DARK_LABEL_MARGIN,
   DARK_SIGMA_SETTINGS,
   DARK_SIGMA_STYLES,
   reduceEdgeAttributes,
@@ -42,6 +52,27 @@ export interface GraphCanvasProps {
 }
 
 type SigmaInstance = Sigma<SigmaNodeAttributes, SigmaEdgeAttributes>;
+
+function createDarkSigmaPrimitives(): PrimitivesDeclaration {
+  return {
+    nodes: {
+      shapes: [sdfCircle()],
+      layers: [layerFill()],
+      label: {
+        margin: DARK_LABEL_MARGIN,
+        color: DARK_LABEL_COLOR,
+      },
+      backdrop: {},
+    },
+    edges: {
+      paths: [pathLine(), pathLoop()],
+      extremities: [extremityArrow({ lengthRatio: 3.2, widthRatio: 1.5, margin: 1 })],
+      layers: [layerPlain()],
+      defaultHead: 'arrow',
+    },
+    depthLayers: ['edges', 'topEdges', 'nodes', 'topNodes'] as const,
+  };
+}
 
 function buildAdjacencyLookup(normalizedGraph: NormalizedGraph): Map<string, Set<string>> {
   const adjacency = new Map<string, Set<string>>();
@@ -168,7 +199,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
           initialGraph,
           container,
           {
-            primitives: DARK_SIGMA_PRIMITIVES,
+            primitives: createDarkSigmaPrimitives(),
             styles: DARK_SIGMA_STYLES,
             settings: DARK_SIGMA_SETTINGS,
             nodeReducer: (key, _data, attrs) =>

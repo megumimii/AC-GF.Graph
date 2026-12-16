@@ -1,16 +1,7 @@
-import {
-  extremityArrow,
-  layerFill,
-  layerPlain,
-  pathLine,
-  pathLoop,
-  sdfCircle,
-} from 'sigma/rendering';
 import type { Settings } from 'sigma/settings';
 import type {
   EdgeDisplayData,
   NodeDisplayData,
-  PrimitivesDeclaration,
   StylesDeclaration,
 } from 'sigma/types';
 import type { SigmaEdgeAttributes, SigmaNodeAttributes } from './graphLayout';
@@ -42,28 +33,8 @@ const TEXT_OFF_WHITE = '#f1f3f7';
 const DIMMED_NODE = '#222630';
 const DIMMED_EDGE = '#181b22';
 
-/**
- * Sigma v4 WebGL primitives enforcing strictly circular SDF nodes (`sdfCircle`)
- * and directed arrow edges (`extremityArrow`) for dark-mode rendering.
- */
-export const DARK_SIGMA_PRIMITIVES = {
-  nodes: {
-    shapes: [sdfCircle()],
-    layers: [layerFill()],
-    label: {
-      margin: 6,
-      color: TEXT_OFF_WHITE,
-    },
-    backdrop: {},
-  },
-  edges: {
-    paths: [pathLine(), pathLoop()],
-    extremities: [extremityArrow({ lengthRatio: 3.2, widthRatio: 1.5, margin: 1 })],
-    layers: [layerPlain()],
-    defaultHead: 'arrow',
-  },
-  depthLayers: ['edges', 'topEdges', 'nodes', 'topNodes'] as const,
-} satisfies PrimitivesDeclaration;
+export const DARK_LABEL_MARGIN = 6;
+export const DARK_LABEL_COLOR = TEXT_OFF_WHITE;
 
 /**
  * Dark obsidian Sigma v4 style rules: off-white labels on #090a0c stage
