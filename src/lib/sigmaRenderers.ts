@@ -1,0 +1,282 @@
+import {
+  extremityArrow,
+  layerFill,
+  layerPlain,
+  pathLine,
+  pathLoop,
+  sdfCircle,
+} from 'sigma/rendering';
+import type { Settings } from 'sigma/settings';
+import type {
+  EdgeDisplayData,
+  NodeDisplayData,
+  PrimitivesDeclaration,
+  StylesDeclaration,
+} from 'sigma/types';
+import type { SigmaEdgeAttributes, SigmaNodeAttributes } from './graphLayout';
+import type { NodeCategory } from '../types/registry';
+
+export interface GraphVisualState {
+  hiddenCategories: ReadonlySet<NodeCategory>;
+  selectedNodeId: string | null;
+  hoveredNodeId: string | null;
+  activeNeighbors: ReadonlySet<string> | null;
+  focusNodeIds: ReadonlySet<string> | null;
+  focusEdgeIds: ReadonlySet<string> | null;
+}
+
+export interface NodeReducerInput {
+  category: NodeCategory;
+  color: string;
+  label?: string | null;
+}
+
+export interface EdgeReducerInput {
+  color: string;
+  size: number;
+}
+
+const ACCENT_PURPLE = '#8b5cf6';
+const DARK_PANEL = '#14161b';
+const TEXT_OFF_WHITE = '#f1f3f7';
+const DIMMED_NODE = '#222630';
+const DIMMED_EDGE = '#181b22';
+
+/**
+ * Sigma v4 WebGL primitives enforcing strictly circular SDF nodes (`sdfCircle`)
+ * and directed arrow edges (`extremityArrow`) for dark-mode rendering.
+ */
+export const DARK_SIGMA_PRIMITIVES = {
+  nodes: {
+    shapes: [sdfCircle()],
+    layers: [layerFill()],
+    label: {
+      margin: 6,
+      color: TEXT_OFF_WHITE,
+    },
+    backdrop: {},
+  },
+  edges: {
+    paths: [pathLine(), pathLoop()],
+    extremities: [extremityArrow({ lengthRatio: 3.2, widthRatio: 1.5, margin: 1 })],
+    layers: [layerPlain()],
+    defaultHead: 'arrow',
+  },
+  depthLayers: ['edges', 'topEdges', 'nodes', 'topNodes'] as const,
+} satisfies PrimitivesDeclaration;
+
+/**
+ * Dark obsidian Sigma v4 style rules: off-white labels on #090a0c stage
+ * and matte charcoal + #8b5cf6 purple-ring hover/selection pills.
+ */
+export const DARK_SIGMA_STYLES: StylesDeclaration<
+  SigmaNodeAttributes,
+  SigmaEdgeAttributes
+> = {
+  stage: {
+    background: '#090a0c',
+  },
+  nodes: {
+    shape: 'circle',
+    x: { attribute: 'x' },
+    y: { attribute: 'y' },
+    size: { attribute: 'size', defaultValue: 8 },
+    color: { attribute: 'color', defaultValue: '#94a3b8' },
+    label: { attribute: 'label' },
+    labelColor: TEXT_OFF_WHITE,
+    labelSize: 12,
+    labelPosition: 'right',
+    backdropColor: DARK_PANEL,
+    backdropBorderColor: ACCENT_PURPLE,
+    backdropBorderWidth: 1.5,
+    backdropPadding: 5,
+    backdropCornerRadius: 6,
+    backdropLabelPadding: 6,
+    backdropShadowColor: 'rgba(0, 0, 0, 0.65)',
+    backdropShadowBlur: 10,
+    backdropArea: 'both',
+  },
+  edges: {
+    size: { attribute: 'size', defaultValue: 1.2 },
+    color: { attribute: 'color', defaultValue: '#2e3342' },
+    head: 'arrow',
+    visibility: 'visible',
+    depth: 'edges',
+  },
+};
+
+export const DARK_SIGMA_SETTINGS: Partial<Settings> = {
+  renderLabels: true,
+  labelRenderedSizeThreshold: 8,
+  labelDensity: 0.07,
+  labelGridCellSize: 120,
+  minNodeSize: 4,
+  minEdgeThickness: 1.2,
+  stagePadding: 36,
+  autoRescale: 'once',
+  allowInvalidContainer: true,
+  enableEdgeEvents: false,
+  enableCameraRotation: false,
+  enableCameraMouseRotation: false,
+};
+
+/**
+ * Pure Sigma v4 node reducer computing visibility, dimming, and purple focus/hover
+ * emphasis without mutating canonical Graphology or registry attributes.
+ */
+export function reduceNodeAttributes(
+  nodeId: string,
+  data: NodeReducerInput,
+  state: GraphVisualState
+): Partial<NodeDisplayData> {
+  if (
+    state.hiddenCategories.has(data.category) ||
+    (state.focusNodeIds !== null && !state.focusNodeIds.has(nodeId))
+  ) {
+    return {
+      visibility: 'hidden',
+      labelVisibility: 'hidden',
+      backdropVisibility: 'hidden',
+    };
+  }
+
+  if (nodeId === state.selectedNodeId) {
+    return {
+      visibility: 'visible',
+      shape: 'circle',
+      color: ACCENT_PURPLE,
+      highlighted: true,
+      labelColor: TEXT_OFF_WHITE,
+      labelVisibility: 'visible',
+      backdropVisibility: 'visible',
+      backdropColor: DARK_PANEL,
+      backdropBorderColor: ACCENT_PURPLE,
+      backdropBorderWidth: 1.5,
+      depth: 'topNodes',
+      labelDepth: 'topNodes',
+      zIndex: 2,
+    };
+  }
+
+  if (nodeId === state.hoveredNodeId) {
+    return {
+      visibility: 'visible',
+      shape: 'circle',
+      color: data.color,
+      highlighted: true,
+      labelColor: TEXT_OFF_WHITE,
+      labelVisibility: 'visible',
+      backdropVisibility: 'visible',
+      backdropColor: DARK_PANEL,
+      backdropBorderColor: ACCENT_PURPLE,
+      backdropBorderWidth: 1.5,
+      depth: 'topNodes',
+      labelDepth: 'topNodes',
+      zIndex: 2,
+    };
+  }
+
+  const hasActiveNode = state.hoveredNodeId !== null || state.selectedNodeId !== null;
+  if (hasActiveNode && state.activeNeighbors !== null) {
+    if (!state.activeNeighbors.has(nodeId)) {
+      return {
+        visibility: 'visible',
+        shape: 'circle',
+        color: DIMMED_NODE,
+        label: '',
+        labelVisibility: 'hidden',
+        backdropVisibility: 'hidden',
+        highlighted: false,
+        depth: 'nodes',
+        labelDepth: 'nodes',
+        zIndex: 0,
+      };
+    }
+
+    return {
+      visibility: 'visible',
+      shape: 'circle',
+      color: data.color,
+      labelColor: TEXT_OFF_WHITE,
+      labelVisibility: 'auto',
+      backdropVisibility: 'hidden',
+      highlighted: false,
+      depth: 'topNodes',
+      labelDepth: 'topNodes',
+      zIndex: 1,
+    };
+  }
+
+  return {
+    visibility: 'visible',
+    shape: 'circle',
+    color: data.color,
+    labelColor: TEXT_OFF_WHITE,
+    labelVisibility: 'auto',
+    backdropVisibility: 'hidden',
+    highlighted: false,
+    depth: 'nodes',
+    labelDepth: 'nodes',
+    zIndex: 0,
+  };
+}
+
+/**
+ * Pure Sigma v4 edge reducer hiding edges on hidden categories or outside Focus Mode
+ * and highlighting active incident connections in restrained purple.
+ */
+export function reduceEdgeAttributes(
+  edgeId: string,
+  data: EdgeReducerInput,
+  source: string,
+  target: string,
+  sourceCategory: NodeCategory,
+  targetCategory: NodeCategory,
+  state: GraphVisualState
+): Partial<EdgeDisplayData> {
+  if (
+    state.hiddenCategories.has(sourceCategory) ||
+    state.hiddenCategories.has(targetCategory) ||
+    (state.focusEdgeIds !== null && !state.focusEdgeIds.has(edgeId))
+  ) {
+    return {
+      visibility: 'hidden',
+    };
+  }
+
+  const touchesSelected =
+    state.selectedNodeId !== null &&
+    (source === state.selectedNodeId || target === state.selectedNodeId);
+  const touchesHovered =
+    state.hoveredNodeId !== null &&
+    (source === state.hoveredNodeId || target === state.hoveredNodeId);
+
+  if (touchesSelected || touchesHovered) {
+    return {
+      visibility: 'visible',
+      color: ACCENT_PURPLE,
+      size: 2,
+      depth: 'topEdges',
+      zIndex: 2,
+    };
+  }
+
+  const hasActiveNode = state.selectedNodeId !== null || state.hoveredNodeId !== null;
+  if (hasActiveNode) {
+    return {
+      visibility: 'visible',
+      color: DIMMED_EDGE,
+      size: 0.7,
+      depth: 'edges',
+      zIndex: 0,
+    };
+  }
+
+  return {
+    visibility: 'visible',
+    color: data.color,
+    size: data.size,
+    depth: 'edges',
+    zIndex: 0,
+  };
+}
