@@ -27,3 +27,10 @@
 - Executed **Wave 2 (`2-PLAN.md`)**: built zero-backend Vite local bridge (`server/piBridgePlugin.ts`) with path-traversal protection and real temp-dir integration tests (`server/__tests__/piBridgePlugin.test.ts`), built Obsidian/Purple workbench shell (`src/components/TopBar.tsx`, `src/components/ProjectOverview.tsx`, `src/App.tsx`) with project selector, empty state, and two-step clean shutdown, and added clickable Windows launcher (`Launch-AG-CF-Graph.bat`).
 - Independently verified **8/8 must-haves PASS** via `gsd-verifier` (`.gsd/phases/1/VERIFICATION.md`).
 - Registered `AG-CF.Graph` in `ProjectIntelligence` (`registry_manager.py create-project --scan`) and validated its canonical registry.
+
+## 2026-12-17 — Phase 2 Planned (Circular-Node WebGL Graph Engine & Obsidian Workbench UI)
+- Researched Sigma.js v3 + Graphology direct integration (`.gsd/phases/2/RESEARCH.md`): verified zero React 19 peer-dependency conflicts by mounting `Sigma` directly without `@react-sigma/core`, identified Sigma v3 dark-mode label/hover Canvas overrides, and designed O(N log N) deterministic `tiered` and `radial` layouts for 2,500+ circular nodes.
+- Created 3 atomic Phase 2 plans across 3 waves:
+  - `.gsd/phases/2/1-PLAN.md` (Wave 1): `sigma` + `graphology` install, CSS extraction to `src/styles/workbench.css`, deterministic layouts, Focus Mode BFS, multi-field search, and 2,500-node Vitest benchmark.
+  - `.gsd/phases/2/2-PLAN.md` (Wave 2): Dark-mode circular Sigma renderers, pure reducer functions + tests, imperative `GraphCanvas`, and floating debounced `Ctrl+K` `CanvasToolbar`.
+  - `.gsd/phases/2/3-PLAN.md` (Wave 3): Level 1–4 `inspectorProjection` + tests, `NodeInspector` drawer, `52px` `SideRail`, and full 3-pane Obsidian Telemetry Workbench wiring.

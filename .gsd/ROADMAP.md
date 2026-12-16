@@ -1,6 +1,6 @@
 # ROADMAP.md
 
-> **Current Phase**: Phase 1 Complete (Ready for Phase 2)
+> **Current Phase**: Phase 2 — Planning Complete
 > **Milestone**: v1.0 — AG-CF.Graph Companion App
 
 ## Must-Haves (from SPEC)
@@ -21,7 +21,7 @@
 **Requirements**: REQ-01, REQ-02, REQ-03
 
 ### Phase 2: Scalable Circular-Node Graph Engine & Dark/Purple Workbench UI
-**Status**: ⬜ Not Started
+**Status**: 🔄 Planned (Ready for `/execute 2`)
 **Objective**: Build the high-scale WebGL circular-node graph canvas (`Sigma.js` + `Graphology`, benchmarked for 2,000+ circular nodes), 3-pane Obsidian Telemetry Workbench shell matching `.gsd/DESIGN.md`, category encoding, layer toggles, debounced `Ctrl+K` global search, Focus Mode, and the Level 1–4 Progressive Inspector Drawer.
 **Requirements**: REQ-04, REQ-09
 
