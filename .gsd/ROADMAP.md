@@ -1,42 +1,41 @@
 # ROADMAP.md
 
-> **Current Phase**: Not started
+> **Current Phase**: Phase 1 — Planning Complete
 > **Milestone**: v1.0 — AG-CF.Graph Companion App
 
 ## Must-Haves (from SPEC)
-- [ ] Localhost FastAPI backend wrapping `ProjectIntelligence/scripts/*.py` (read-only + approved maintenance/emergency actions)
+- [ ] Zero-backend Vite + React + TypeScript localhost bridge serving canonical `ProjectIntelligence` registries read-only + CLI delegation for approved actions
 - [ ] Clickable Windows launcher + in-browser clean Shutdown button
-- [ ] High-scale interactive graph canvas (2,000+ nodes smooth)
-- [ ] Real-time WebSocket/SSE watcher for `ProjectIntelligence/Project/` & `backups/operations.log`
-- [ ] Blast Radius Explorer, CSS Cascade Lens, Health/Drift overlay, & Level 1–4 Inspector
-- [ ] Backup manager + Emergency Rollback with pre-rollback Diff Summary & confirmation modal
+- [ ] High-scale **circular-node** WebGL graph canvas (2,000+ nodes smooth) in dark gray/black + restrained purple theme
+- [ ] Real-time Vite WebSocket watcher for `ProjectIntelligence/Project/` & `backups/operations.log`
+- [ ] Client-side Blast Radius Explorer, CSS Cascade Lens, Health/Drift overlay, & Level 1–4 Inspector
+- [ ] Backup manager + Emergency Rollback with client-side pre-rollback Diff Summary & confirmation modal (`transaction_manager.py`)
 - [ ] Import & Export Project Registry files as `.md` or `.txt`
-- [ ] UI aligned with user's upcoming UI reference + `anti-ui-slop` / `impeccable` review
+- [ ] UI aligned with `.gsd/DESIGN.md` + `anti-ui-slop` / `impeccable` (`Operate` mode) review
 
 ## Phases
 
-### Phase 1: Foundation, Backend API & App Lifecycle
-**Status**: ⬜ Not Started
-**Objective**: Scaffold the React + TypeScript (Vite) frontend and Python (FastAPI) localhost backend wrapping `ProjectIntelligence/scripts/*.py`, implement project discovery/graph serialization APIs, secure `127.0.0.1` binding, clickable Windows launcher script, and clean in-browser Shutdown endpoint.
+### Phase 1: Foundation, Canonical Registry Bridge & App Lifecycle
+**Status**: 🔄 Planned (Ready for `/execute 1`)
+**Objective**: Scaffold the Vite + React + TypeScript localhost app with `.gsd/DESIGN.md` dark/purple CSS tokens, implement the zero-backend Vite canonical registry bridge (`server/piBridgePlugin.ts`), build the client-side canonical JSON-to-circular-graph normalizer, project selector/overview shell, clickable Windows launcher, and clean in-browser Shutdown endpoint.
 **Requirements**: REQ-01, REQ-02, REQ-03
 
-### Phase 2: Scalable Graph Engine & Core Workbench UI
+### Phase 2: Scalable Circular-Node Graph Engine & Dark/Purple Workbench UI
 **Status**: ⬜ Not Started
-**Objective**: Build the high-scale graph canvas (benchmarked for 2,000+ nodes), 3-pane workbench shell aligned with the user's UI reference example, category encoding, layer toggles, debounced `Ctrl+K` global search, Focus Mode, and the Level 1–4 Progressive Inspector Drawer.
+**Objective**: Build the high-scale WebGL circular-node graph canvas (`Sigma.js` + `Graphology`, benchmarked for 2,000+ circular nodes), 3-pane Obsidian Telemetry Workbench shell matching `.gsd/DESIGN.md`, category encoding, layer toggles, debounced `Ctrl+K` global search, Focus Mode, and the Level 1–4 Progressive Inspector Drawer.
 **Requirements**: REQ-04, REQ-09
-**Notes**: Run `/discuss-phase 2` once the user shares their UI example and to finalize the high-scale graph renderer choice (e.g., Sigma.js vs. Cytoscape.js vs. hybrid).
 
-### Phase 3: Real-Time Monitoring, Health/Drift & Diagnostic Lenses
+### Phase 3: Real-Time Registry Watcher, Health/Drift & Client-Side Diagnostic Lenses
 **Status**: ⬜ Not Started
-**Objective**: Add `watchdog` + WebSocket/SSE real-time streaming for `ProjectIntelligence/Project/` and `backups/operations.log`, live Agent Activity Log drawer, on-demand Validate & Incremental Scan triggers with canvas health overlays, Blast Radius / Impact Explorer, and CSS Cascade Lens.
+**Objective**: Add Vite Chokidar + WebSocket real-time streaming for `ProjectIntelligence/Project/` and `backups/operations.log`, live Agent Operations Log drawer, on-demand Validate & Incremental Scan triggers with canvas health overlays, client-side Blast Radius / Impact Explorer, and CSS Cascade Lens.
 **Requirements**: REQ-05, REQ-06, REQ-07, REQ-08
 
-### Phase 4: Emergency Rollback, Agent Workflows & `.md`/`.txt` Import/Export
+### Phase 4: Emergency Rollback (Client-Side Diff + CLI Restore), Agent Workflows & `.md`/`.txt` Import/Export
 **Status**: ⬜ Not Started
-**Objective**: Implement the Backup & Emergency Rollback Manager with structured pre-rollback diff summaries and confirmation modal, Copy-Context-for-Agent (`batch-get`), Jump-to-Code IDE links, and Project Registry `.md`/`.txt` import & export.
+**Objective**: Implement the Backup & Emergency Rollback Manager with structured client-side pre-rollback diff summaries and confirmation modal (`transaction_manager.py`), Copy-Context-for-Agent (`batch-get`), Jump-to-Code IDE links, and Project Registry `.md`/`.txt` import & export.
 **Requirements**: REQ-10, REQ-11, REQ-12
 
-### Phase 5: UI Quality Audit, Scale Verification & Release Polish
+### Phase 5: UI Craft Audit (`anti-ui-slop` / `impeccable`), Scale Verification & Release Polish
 **Status**: ⬜ Not Started
-**Objective**: Audit UI against `anti-ui-slop` and `impeccable` standards, refactor/simplify per `ponytail` principles, run 2,000+ node stress tests, verify launcher/shutdown end-to-end on Windows, and finalize documentation and `update-logs.md`.
+**Objective**: Audit UI against `anti-ui-slop` and `impeccable` standards, refactor/simplify per `ponytail` principles, run 2,000+ circular-node stress tests, verify launcher/shutdown end-to-end on Windows, and finalize documentation and `update-logs.md`.
 **Requirements**: REQ-13
