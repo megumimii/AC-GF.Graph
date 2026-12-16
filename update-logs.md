@@ -34,3 +34,8 @@
   - `.gsd/phases/2/1-PLAN.md` (Wave 1): `sigma` + `graphology` install, CSS extraction to `src/styles/workbench.css`, deterministic layouts, Focus Mode BFS, multi-field search, and 2,500-node Vitest benchmark.
   - `.gsd/phases/2/2-PLAN.md` (Wave 2): Dark-mode circular Sigma renderers, pure reducer functions + tests, imperative `GraphCanvas`, and floating debounced `Ctrl+K` `CanvasToolbar`.
   - `.gsd/phases/2/3-PLAN.md` (Wave 3): Level 1–4 `inspectorProjection` + tests, `NodeInspector` drawer, `52px` `SideRail`, and full 3-pane Obsidian Telemetry Workbench wiring.
+
+## 2026-12-17 — Phase 2 Plan 2.1 Executed (Sigma/Graphology Setup, CSS Extraction & High-Scale Layout/Query Engine)
+- Installed `sigma` (`^4.1.1`) and `graphology` (`^0.26.0`) directly alongside React 19 + Vite 8 with zero peer conflicts (`e20ba8a`) and extracted `WORKBENCH_CSS` out of `src/App.tsx` into `src/styles/workbench.css` (imported in `src/main.tsx`).
+- Implemented pure TypeScript high-scale graph engine utilities (`src/lib/graphLayout.ts`, `src/lib/graphQuery.ts`, `5f35066`): O(N log N) deterministic `tiered` (sub-column-wrapped) and `radial` (golden-angle spiral) coordinate layouts, `buildGraphologyGraph` / `applyLayoutToGraph`, undirected `1-hop`/`2-hop` Focus Mode BFS (`computeNeighborhood`), and ranked multi-field `searchGraphNodes`.
+- Verified with `src/lib/__tests__/graphEngine.test.ts` (`ad2f5d0`), `npx tsc --noEmit` (`0`), `npm run build` (`21 modules`, `242ms`), `npx vitest run` (`Test Files 3 passed (3)`, `Tests 15 passed (15)`, 2,500-node / 5,000-edge tiered & radial benchmarks passed in `370ms`), and `ProjectIntelligence` registry sync/validation (`ERRORS: 0`).
