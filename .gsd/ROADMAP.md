@@ -1,11 +1,11 @@
 # ROADMAP.md
 
-> **Current Phase**: Phase 1 — Planning Complete
+> **Current Phase**: Phase 1 Complete (Ready for Phase 2)
 > **Milestone**: v1.0 — AG-CF.Graph Companion App
 
 ## Must-Haves (from SPEC)
-- [ ] Zero-backend Vite + React + TypeScript localhost bridge serving canonical `ProjectIntelligence` registries read-only + CLI delegation for approved actions
-- [ ] Clickable Windows launcher + in-browser clean Shutdown button
+- [x] Zero-backend Vite + React + TypeScript localhost bridge serving canonical `ProjectIntelligence` registries read-only + CLI delegation for approved actions (Phase 1 base bridge complete; CLI triggers in Phases 3–4)
+- [x] Clickable Windows launcher + in-browser clean Shutdown button
 - [ ] High-scale **circular-node** WebGL graph canvas (2,000+ nodes smooth) in dark gray/black + restrained purple theme
 - [ ] Real-time Vite WebSocket watcher for `ProjectIntelligence/Project/` & `backups/operations.log`
 - [ ] Client-side Blast Radius Explorer, CSS Cascade Lens, Health/Drift overlay, & Level 1–4 Inspector
@@ -16,7 +16,7 @@
 ## Phases
 
 ### Phase 1: Foundation, Canonical Registry Bridge & App Lifecycle
-**Status**: 🔄 Planned (Ready for `/execute 1`)
+**Status**: ✅ Complete (Verified 8/8 must-haves — see `.gsd/phases/1/VERIFICATION.md`)
 **Objective**: Scaffold the Vite + React + TypeScript localhost app with `.gsd/DESIGN.md` dark/purple CSS tokens, implement the zero-backend Vite canonical registry bridge (`server/piBridgePlugin.ts`), build the client-side canonical JSON-to-circular-graph normalizer, project selector/overview shell, clickable Windows launcher, and clean in-browser Shutdown endpoint.
 **Requirements**: REQ-01, REQ-02, REQ-03
 
