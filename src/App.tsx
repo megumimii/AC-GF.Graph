@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CanvasToolbar } from './components/CanvasToolbar';
+import { GraphCanvas, type GraphCanvasHandle } from './components/GraphCanvas';
+import { NodeInspector } from './components/NodeInspector';
 import { ProjectOverview } from './components/ProjectOverview';
+import { SideRail, type WorkbenchView } from './components/SideRail';
 import { TopBar } from './components/TopBar';
+import type { LayoutMode } from './lib/graphLayout';
 import { normalizeProjectRegistries } from './lib/normalizeGraph';
 import {
   fetchBridgeHealth,
@@ -8,7 +13,17 @@ import {
   fetchProjects,
   requestShutdown,
 } from './lib/piClient';
-import type { ProjectRegistryBundle, ProjectSummary } from './types/registry';
+import type {
+  GraphNode,
+  NodeCategory,
+  ProjectRegistryBundle,
+  ProjectSummary,
+} from './types/registry';
+
+function getInitialInspectorOpen(): boolean {
+  if (typeof window === 'undefined') return true;
+  return window.innerWidth >= 960;
+}
 
 export function App() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
@@ -21,7 +36,19 @@ export function App() {
   const [isShuttingDown, setIsShuttingDown] = useState(false);
   const [isStopped, setIsStopped] = useState(false);
 
+  const [activeView, setActiveView] = useState<WorkbenchView>('graph');
+  const [layoutMode, setLayoutMode] = useState<LayoutMode>('tiered');
+  const [hiddenCategories, setHiddenCategories] = useState<Set<NodeCategory>>(
+    () => new Set()
+  );
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [focusDepth, setFocusDepth] = useState<null | 1 | 2>(null);
+  const [inspectorOpen, setInspectorOpen] = useState<boolean>(getInitialInspectorOpen);
+
   const requestSeqRef = useRef(0);
+  const prevProjectIdRef = useRef<string | null>(null);
+  const canvasRef = useRef<GraphCanvasHandle | null>(null);
+  const pendingFocusNodeIdRef = useRef<string | null>(null);
 
   const loadWorkspace = useCallback(async (preferredId?: string | null) => {
     const seq = ++requestSeqRef.current;
@@ -50,6 +77,8 @@ export function App() {
       if (nextProjects.length === 0) {
         setSelectedProjectId(null);
         setBundle(null);
+        setSelectedNodeId(null);
+        setFocusDepth(null);
         return;
       }
 
@@ -80,6 +109,8 @@ export function App() {
     if (!projectId) return;
     const seq = ++requestSeqRef.current;
     setSelectedProjectId(projectId);
+    setSelectedNodeId(null);
+    setFocusDepth(null);
     setIsLoading(true);
     setError(null);
 
@@ -96,6 +127,14 @@ export function App() {
       }
     }
   }, []);
+
+  useEffect(() => {
+    if (prevProjectIdRef.current !== selectedProjectId) {
+      prevProjectIdRef.current = selectedProjectId;
+      setSelectedNodeId(null);
+      setFocusDepth(null);
+    }
+  }, [selectedProjectId]);
 
   const handleConfirmShutdown = useCallback(async () => {
     setShutdownError(null);
@@ -114,10 +153,131 @@ export function App() {
     return normalizeProjectRegistries(bundle);
   }, [bundle]);
 
+  const nodeLookup = useMemo(() => {
+    const map = new Map<string, GraphNode>();
+    if (!normalizedGraph) return map;
+    for (const node of normalizedGraph.nodes) {
+      map.set(node.id, node);
+    }
+    return map;
+  }, [normalizedGraph]);
+
+  const selectedNode = useMemo(() => {
+    if (!selectedNodeId) return null;
+    return nodeLookup.get(selectedNodeId) ?? null;
+  }, [nodeLookup, selectedNodeId]);
+
+  useEffect(() => {
+    if (selectedNodeId !== null && normalizedGraph && !nodeLookup.has(selectedNodeId)) {
+      setSelectedNodeId(null);
+      setFocusDepth(null);
+    }
+  }, [normalizedGraph, nodeLookup, selectedNodeId]);
+
   const selectedSummary = useMemo(() => {
     if (!selectedProjectId) return null;
     return projects.find((p) => p.id === selectedProjectId) ?? null;
   }, [projects, selectedProjectId]);
+
+  useEffect(() => {
+    const handleGlobalEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT')
+      ) {
+        return;
+      }
+
+      if (focusDepth !== null) {
+        setFocusDepth(null);
+      } else if (selectedNodeId !== null) {
+        setSelectedNodeId(null);
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalEscape);
+    return () => window.removeEventListener('keydown', handleGlobalEscape);
+  }, [focusDepth, selectedNodeId]);
+
+  useEffect(() => {
+    if (activeView !== 'graph' || !normalizedGraph) return;
+    const pendingId = pendingFocusNodeIdRef.current;
+    if (!pendingId) return;
+    pendingFocusNodeIdRef.current = null;
+    const frameId = window.requestAnimationFrame(() => {
+      canvasRef.current?.focusNode(pendingId);
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, [activeView, normalizedGraph]);
+
+  const handleToggleCategory = useCallback((category: NodeCategory) => {
+    setHiddenCategories((prev) => {
+      const next = new Set(prev);
+      if (next.has(category)) next.delete(category);
+      else next.add(category);
+      return next;
+    });
+  }, []);
+
+  const handleSelectNode = useCallback((nodeId: string | null) => {
+    setSelectedNodeId(nodeId);
+    if (nodeId === null) {
+      setFocusDepth(null);
+      return;
+    }
+    setInspectorOpen(true);
+  }, []);
+
+  const handleToggleFocusNode = useCallback(
+    (nodeId: string) => {
+      if (selectedNodeId === nodeId && focusDepth !== null) {
+        setFocusDepth(null);
+        return;
+      }
+      setSelectedNodeId(nodeId);
+      setFocusDepth(1);
+      setInspectorOpen(true);
+    },
+    [selectedNodeId, focusDepth]
+  );
+
+  const handleChangeFocusDepth = useCallback(
+    (depth: null | 1 | 2) => {
+      if (depth !== null && selectedNodeId === null) return;
+      setFocusDepth(depth);
+    },
+    [selectedNodeId]
+  );
+
+  const handleNavigateNode = useCallback(
+    (nodeId: string) => {
+      const targetNode = nodeLookup.get(nodeId);
+      setSelectedNodeId(nodeId);
+      setInspectorOpen(true);
+
+      if (targetNode && hiddenCategories.has(targetNode.category)) {
+        setHiddenCategories((prev) => {
+          if (!prev.has(targetNode.category)) return prev;
+          const next = new Set(prev);
+          next.delete(targetNode.category);
+          return next;
+        });
+      }
+
+      if (activeView !== 'graph') {
+        pendingFocusNodeIdRef.current = nodeId;
+        setActiveView('graph');
+        return;
+      }
+
+      canvasRef.current?.focusNode(nodeId);
+    },
+    [activeView, hiddenCategories, nodeLookup]
+  );
 
   if (isStopped) {
     return (
@@ -134,6 +294,9 @@ export function App() {
       </main>
     );
   }
+
+  const hasActiveGraph =
+    projects.length > 0 && normalizedGraph !== null && error === null;
 
   return (
     <div className="ag-shell">
@@ -157,17 +320,73 @@ export function App() {
         </div>
       ) : null}
 
-      <main className="ag-main">
-        <ProjectOverview
-          projects={projects}
-          selectedSummary={selectedSummary}
-          graph={normalizedGraph}
-          piRoot={piRoot}
-          isLoading={isLoading}
-          error={error}
-          onRetry={() => void loadWorkspace(selectedProjectId)}
+      <div className="ag-workbench-body">
+        <SideRail
+          activeView={activeView}
+          inspectorOpen={inspectorOpen}
+          disabled={!hasActiveGraph}
+          onChangeView={setActiveView}
+          onToggleInspector={() => setInspectorOpen((open) => !open)}
         />
-      </main>
+
+        <main className="ag-stage">
+          {!hasActiveGraph || activeView === 'overview' ? (
+            <div className="ag-stage-scroll">
+              <ProjectOverview
+                projects={projects}
+                selectedSummary={selectedSummary}
+                graph={normalizedGraph}
+                piRoot={piRoot}
+                isLoading={isLoading}
+                error={error}
+                onRetry={() => void loadWorkspace(selectedProjectId)}
+              />
+            </div>
+          ) : (
+            <div className="ag-canvas-wrap">
+              <GraphCanvas
+                ref={canvasRef}
+                normalizedGraph={normalizedGraph}
+                layoutMode={layoutMode}
+                hiddenCategories={hiddenCategories}
+                selectedNodeId={selectedNodeId}
+                focusDepth={focusDepth}
+                onSelectNode={handleSelectNode}
+                onToggleFocusNode={handleToggleFocusNode}
+              />
+              <CanvasToolbar
+                nodes={normalizedGraph.nodes}
+                countsByCategory={normalizedGraph.stats.byCategory}
+                hiddenCategories={hiddenCategories}
+                layoutMode={layoutMode}
+                selectedNodeId={selectedNodeId}
+                focusDepth={focusDepth}
+                onToggleCategory={handleToggleCategory}
+                onSelectAndFocusNode={handleNavigateNode}
+                onChangeLayoutMode={setLayoutMode}
+                onChangeFocusDepth={handleChangeFocusDepth}
+                onZoomIn={() => canvasRef.current?.zoomIn()}
+                onZoomOut={() => canvasRef.current?.zoomOut()}
+                onFitView={() => canvasRef.current?.fitView()}
+              />
+            </div>
+          )}
+        </main>
+
+        {hasActiveGraph && inspectorOpen ? (
+          <NodeInspector
+            node={selectedNode}
+            graph={normalizedGraph}
+            isFocusActive={selectedNode !== null && focusDepth !== null}
+            onToggleFocus={() => {
+              if (!selectedNode) return;
+              handleToggleFocusNode(selectedNode.id);
+            }}
+            onNavigateNode={handleNavigateNode}
+            onCloseDrawer={() => setInspectorOpen(false)}
+          />
+        ) : null}
+      </div>
     </div>
   );
 }
