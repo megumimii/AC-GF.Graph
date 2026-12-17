@@ -251,3 +251,24 @@ export function reduceEdgeAttributes(
     zIndex: 0,
   };
 }
+
+/**
+ * Resolves a node's camera coordinates in normalized [0, 1] framed space directly
+ * from canonical Graphology node attributes instead of Sigma's mutable display
+ * cache, which temporarily holds raw coordinates while scheduleRefresh() is pending.
+ */
+export function resolveCameraNodeTarget(
+  graph: {
+    hasNode: (id: string) => boolean;
+    getNodeAttributes: (id: string) => { x: number; y: number };
+  },
+  toFramed: (coords: { x: number; y: number }) => { x: number; y: number },
+  nodeId: string
+): { x: number; y: number } | null {
+  if (!nodeId || !graph.hasNode(nodeId)) return null;
+  const attrs = graph.getNodeAttributes(nodeId);
+  if (!Number.isFinite(attrs.x) || !Number.isFinite(attrs.y)) return null;
+  const framed = toFramed({ x: attrs.x, y: attrs.y });
+  if (!Number.isFinite(framed.x) || !Number.isFinite(framed.y)) return null;
+  return { x: framed.x, y: framed.y };
+}

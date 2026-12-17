@@ -30,6 +30,7 @@ import {
   DARK_SIGMA_STYLES,
   reduceEdgeAttributes,
   reduceNodeAttributes,
+  resolveCameraNodeTarget,
   type GraphVisualState,
 } from '../lib/sigmaRenderers';
 import type { NodeCategory, NormalizedGraph } from '../types/registry';
@@ -113,6 +114,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
   ) {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const sigmaRef = useRef<SigmaInstance | null>(null);
+    const hasInitialVisualSyncRef = useRef(false);
     const mountedSignatureRef = useRef<{
       graph: NormalizedGraph;
       layoutMode: LayoutMode;
@@ -263,6 +265,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
           sigmaRef.current = null;
         }
         mountedSignatureRef.current = null;
+        hasInitialVisualSyncRef.current = false;
       };
       // Mount once on container initialization; graph/layout/visual updates flow below
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -298,10 +301,15 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
       }
     }, [normalizedGraph, layoutMode]);
 
-    // Refresh Sigma display buffers when reducers/filters/hover/selection change
+    // Refresh Sigma display buffers when reducers/filters/hover/selection change;
+    // skip initial mount because new Sigma() evaluates reducers synchronously.
     useEffect(() => {
       const renderer = sigmaRef.current;
       if (!renderer) return;
+      if (!hasInitialVisualSyncRef.current) {
+        hasInitialVisualSyncRef.current = true;
+        return;
+      }
       renderer.scheduleRefresh();
     }, [visualState]);
 
@@ -320,10 +328,16 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
         focusNode: (nodeId: string) => {
           const renderer = sigmaRef.current;
           if (!renderer) return;
-          const display = renderer.getNodeDisplayData(nodeId);
-          if (!display) return;
+          // Project canonical graph coords into [0, 1] camera space so pending
+          // scheduleRefresh() cannot expose un-normalized nodeDataCache values.
+          const target = resolveCameraNodeTarget(
+            renderer.getGraph(),
+            (coords) => renderer.graphToFramedGraph(coords),
+            nodeId
+          );
+          if (!target) return;
           void renderer.getCamera().animate(
-            { x: display.x, y: display.y, ratio: 0.35 },
+            { x: target.x, y: target.y, ratio: 0.35 },
             { duration: 280 }
           );
         },

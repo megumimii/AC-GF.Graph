@@ -205,11 +205,13 @@ export function App() {
 
   useEffect(() => {
     if (activeView !== 'graph' || !normalizedGraph) return;
-    const pendingId = pendingFocusNodeIdRef.current;
-    if (!pendingId) return;
-    pendingFocusNodeIdRef.current = null;
+    if (!pendingFocusNodeIdRef.current) return;
     const frameId = window.requestAnimationFrame(() => {
-      canvasRef.current?.focusNode(pendingId);
+      const pendingId = pendingFocusNodeIdRef.current;
+      pendingFocusNodeIdRef.current = null;
+      if (pendingId) {
+        canvasRef.current?.focusNode(pendingId);
+      }
     });
     return () => window.cancelAnimationFrame(frameId);
   }, [activeView, normalizedGraph]);
