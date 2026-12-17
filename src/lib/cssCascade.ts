@@ -139,8 +139,12 @@ function addToSetMap(map: Map<string, Set<string>>, key: string, value: string):
   set.add(value);
 }
 
+function compareIds(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 function sortedArray(values: Iterable<string>): string[] {
-  return Array.from(values).sort((a, b) => a.localeCompare(b));
+  return Array.from(values).sort();
 }
 
 /**
@@ -175,6 +179,30 @@ export function analyzeCssCascade(graph: NormalizedGraph): CssCascadeAnalysis {
     return { stylesheets: [], variables: [], selectors: [], overrides: [] };
   }
 
+  const explicitEdgesByStyle = new Map<string, Set<string>>();
+  const relatedEdgesByStyle = new Map<string, Set<string>>();
+  for (const edge of graph.edges) {
+    if (edge.source === edge.target || !nodeById.has(edge.source) || !nodeById.has(edge.target)) {
+      continue;
+    }
+    if (edge.kind === 'uses_stylesheet') {
+      addToSetMap(explicitEdgesByStyle, edge.target, edge.source);
+    } else if (edge.kind === 'related_stylesheet') {
+      addToSetMap(relatedEdgesByStyle, edge.source, edge.target);
+      addToSetMap(relatedEdgesByStyle, edge.target, edge.source);
+    }
+  }
+
+  const tokensBySelector = new Map<string, string[]>();
+  const getClassTokens = (selector: string): string[] => {
+    let tokens = tokensBySelector.get(selector);
+    if (!tokens) {
+      tokens = extractClassTokens(selector);
+      tokensBySelector.set(selector, tokens);
+    }
+    return tokens;
+  };
+
   const variableStylesheets = new Map<string, Set<string>>();
   const selectorStylesheets = new Map<string, Set<string>>();
   const stylesheets: CssStylesheetProfile[] = [];
@@ -189,7 +217,7 @@ export function analyzeCssCascade(graph: NormalizedGraph): CssCascadeAnalysis {
         ? raw.styling_methodology.trim()
         : null;
 
-    const explicitSet = new Set<string>();
+    const explicitSet = new Set<string>(explicitEdgesByStyle.get(styleNode.id));
     for (const pageId of uniqueStrings(raw.pages_affected)) {
       if (pageId !== styleNode.id && nodeById.has(pageId)) explicitSet.add(pageId);
     }
@@ -197,25 +225,11 @@ export function analyzeCssCascade(graph: NormalizedGraph): CssCascadeAnalysis {
       if (compId !== styleNode.id && nodeById.has(compId)) explicitSet.add(compId);
     }
 
-    const relatedSet = new Set<string>();
+    const relatedSet = new Set<string>(relatedEdgesByStyle.get(styleNode.id));
     for (const relId of uniqueStrings(raw.related_stylesheets)) {
       const relNode = nodeById.get(relId);
       if (relNode && relNode.id !== styleNode.id && relNode.category === 'stylesheets') {
         relatedSet.add(relNode.id);
-      }
-    }
-
-    for (const edge of graph.edges) {
-      if (edge.kind === 'uses_stylesheet' && edge.target === styleNode.id) {
-        if (edge.source !== styleNode.id && nodeById.has(edge.source)) {
-          explicitSet.add(edge.source);
-        }
-      } else if (edge.kind === 'related_stylesheet') {
-        if (edge.source === styleNode.id && edge.target !== styleNode.id && nodeById.has(edge.target)) {
-          relatedSet.add(edge.target);
-        } else if (edge.target === styleNode.id && edge.source !== styleNode.id && nodeById.has(edge.source)) {
-          relatedSet.add(edge.source);
-        }
       }
     }
 
@@ -232,7 +246,7 @@ export function analyzeCssCascade(graph: NormalizedGraph): CssCascadeAnalysis {
 
     for (const selector of selectors) {
       addToSetMap(selectorStylesheets, selector, styleNode.id);
-      for (const token of extractClassTokens(selector)) {
+      for (const token of getClassTokens(selector)) {
         const matched = consumersByClass.get(token);
         if (matched) {
           for (const consumerId of matched) {
@@ -244,7 +258,12 @@ export function analyzeCssCascade(graph: NormalizedGraph): CssCascadeAnalysis {
 
     const explicitAffectedIds = sortedArray(explicitSet);
     const inferredAffectedIds = sortedArray(inferredSet);
-    const allAffectedIds = sortedArray(new Set([...explicitAffectedIds, ...inferredAffectedIds]));
+    const allAffectedIds =
+      explicitAffectedIds.length === 0
+        ? [...inferredAffectedIds]
+        : inferredAffectedIds.length === 0
+          ? [...explicitAffectedIds]
+          : sortedArray([...explicitAffectedIds, ...inferredAffectedIds]);
 
     stylesheets.push({
       id: styleNode.id,
@@ -263,7 +282,7 @@ export function analyzeCssCascade(graph: NormalizedGraph): CssCascadeAnalysis {
 
   stylesheets.sort((a, b) => {
     const countDiff = b.allAffectedIds.length - a.allAffectedIds.length;
-    return countDiff !== 0 ? countDiff : a.id.localeCompare(b.id);
+    return countDiff !== 0 ? countDiff : compareIds(a.id, b.id);
   });
 
   const variables: CssVariableEntry[] = Array.from(variableStylesheets.entries()).map(
@@ -276,13 +295,13 @@ export function analyzeCssCascade(graph: NormalizedGraph): CssCascadeAnalysis {
   variables.sort((a, b) => {
     const weightDiff =
       b.consumerIds.length + b.stylesheetIds.length - (a.consumerIds.length + a.stylesheetIds.length);
-    return weightDiff !== 0 ? weightDiff : a.variable.localeCompare(b.variable);
+    return weightDiff !== 0 ? weightDiff : compareIds(a.variable, b.variable);
   });
 
   const selectors: CssSelectorEntry[] = Array.from(selectorStylesheets.entries()).map(
     ([selector, styleIds]) => {
       const matched = new Set<string>();
-      for (const token of extractClassTokens(selector)) {
+      for (const token of getClassTokens(selector)) {
         const consumers = consumersByClass.get(token);
         if (consumers) {
           for (const consumerId of consumers) matched.add(consumerId);
@@ -300,7 +319,7 @@ export function analyzeCssCascade(graph: NormalizedGraph): CssCascadeAnalysis {
       b.matchedConsumerIds.length +
       b.stylesheetIds.length -
       (a.matchedConsumerIds.length + a.stylesheetIds.length);
-    return weightDiff !== 0 ? weightDiff : a.selector.localeCompare(b.selector);
+    return weightDiff !== 0 ? weightDiff : compareIds(a.selector, b.selector);
   });
 
   const overrides: CssOverrideEntry[] = [];
@@ -347,7 +366,7 @@ export function analyzeCssCascade(graph: NormalizedGraph): CssCascadeAnalysis {
     const rankDiff = OVERRIDE_RANK[a.kind] - OVERRIDE_RANK[b.kind];
     if (rankDiff !== 0) return rankDiff;
     const countDiff = b.stylesheetIds.length - a.stylesheetIds.length;
-    return countDiff !== 0 ? countDiff : a.token.localeCompare(b.token);
+    return countDiff !== 0 ? countDiff : compareIds(a.token, b.token);
   });
 
   return { stylesheets, variables, selectors, overrides };
