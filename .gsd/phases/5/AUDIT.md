@@ -1,0 +1,64 @@
+# Phase 5 UI Craft & CSS Audit — AG-CF.Graph
+
+> Audited against [`.gsd/DESIGN.md`](../../DESIGN.md) (*Obsidian Telemetry Workbench*), `anti-ui-slop`, `impeccable` (`Operate` mode + `craft-floor.md`), and `ProjectIntelligence`'s CSS/reconciliation analyzer.
+
+---
+
+## 1. Automated `project_scanner.py` Baseline
+
+Command run:
+```powershell
+python "C:\Users\Isaac\.gemini\config\skills\ProjectIntelligence\scripts\project_scanner.py" AG-CF.Graph --reconcile --dry-run --json
+```
+
+Captured metrics (`mode: RECONCILE_DRY_RUN`):
+- **Files:** `52` tracked on disk, `34` unchanged, `0` new, `0` modified, `0` stale.
+- **Dependencies:** `0` broken imports, `0` circular dependencies.
+- **Headers:** `33` files missing `@type:` / `@description:` headers, `0` malformed.
+- **Reconciliation:** `reconciliation_required: true` (`changed_records`: `graphLayout`, `registry`, `telemetry`).
+- **PI CSS Analyzer (`styles`):** `201` declared classes, `265` referenced classes, `75` reported missing (from stale stored `workbench_css` snapshot), `11` `potentially_unused_classes`, `2` `uncertain_dynamic_files` (`CssCascadePanel.tsx`, `NodeInspector.tsx`).
+
+### Direct Workspace CSS Cross-Check (`src/styles/workbench.css`, 2,907 lines)
+- Exact token scan across `src/**/*.{ts,tsx}` and `index.html` found **275 declared `.ag-*` classes** and **0 dead/unused classes**.
+- **All 11 PI `potentially_unused_classes` are confirmed LIVE** (do **not** delete):
+  - `src/App.tsx`: `ag-canvas-wrap`, `ag-inspector-dock`, `ag-shell`, `ag-stage`, `ag-stage-scroll`, `ag-stopped-card`, `ag-stopped-screen`, `ag-workbench-body`
+  - `src/components/NodeInspector.tsx`: `ag-inspector-focus-btn`, `ag-inspector-focus-btn-active`, `ag-inspector-token-warn`
+- **Duplicate top-level selector declarations:**
+  - `.ag-dot, .ag-node-circle` (L130–136) sets `width: 7px; height: 7px;` which `.ag-node-circle` (L138–141) immediately overrides to `9px` (`ag-textarea` at L2315 & L2331 and `ag-input` at L2314 & L2324 are intentional shared-base + specialization blocks).
+- **JSX class reference check:** `ag-inspector-blast-btn` (`NodeInspector.tsx` L360–361) is an intentional hook paired with `ag-inspector-focus-btn` (not missing styling).
+
+---
+
+## 2. Verified Passes (`DESIGN.md`, `anti-ui-slop`, `impeccable` Operate Mode)
+
+- **Strictly circular graph nodes (`DESIGN.md §3`):** `GraphCanvas.tsx` uses `sdfCircle()` WebGL primitives, `sigmaRenderers.ts` renders circles + directional arrowheads only, and `ProjectOverview.tsx`, `NodeInspector.tsx`, `CanvasToolbar.tsx`, `BlastRadiusPanel.tsx`, and `CssCascadePanel.tsx` use `.ag-dot` / `.ag-node-circle` (`border-radius: 9999px`).
+- **Purple `<8%` restraint (`DESIGN.md §5`):** Purple (`--accent-purple: #8b5cf6`) is confined to the TopBar SVG mark, active SideRail view button, empty-state primary card/CTA, active lens/toggle borders, and focus rings. Zero multi-stop SaaS gradients and zero `backdrop-filter` blur rules.
+- **Solid semantic status badges (`DESIGN.md §2`):** `--status-valid-bg` (`5.02:1`), `--status-stale-bg` (`5.02:1`), `--status-missing-bg` (`4.83:1`), and `--status-virtual-bg` (`7.58:1`) with `#ffffff` text all meet WCAG AA `>= 4.5:1`.
+- **Browser surfaces & `tabular-nums` (`craft-floor.md`):** `tokens.css` sets `color-scheme: dark` and `caret-color: var(--accent-purple)`; `workbench.css` themes `::selection` and `::-webkit-scrollbar*`; all numeric telemetry/counter readouts (`TopBar`, `SideRail`, `LensBar`, `ProjectOverview`, `NodeInspector`, `BlastRadiusPanel`, `CssCascadePanel`, `TelemetryDrawer`, `BackupRollbackView`, `PortabilityView`, `CanvasToolbar`) apply `.tabular-nums`.
+- **Modal & keyboard Escape handling:** `BackupRollbackView.tsx` confirmation dialog (`role="dialog"`, `aria-modal="true"`) handles `Escape` and backdrop clicks (guarded by `!isRollingBack`); `CanvasToolbar.tsx` and `App.tsx` handle `Escape` cleanly.
+
+---
+
+## 3. Concrete Findings to Fix (Task 2 — `src/styles/workbench.css`)
+
+### Accessibility & Keyboard Focus (`craft-floor.md` States + Contrast)
+- [ ] **Missing `:focus-visible` rings on interactive controls & accordions:** Add crisp `var(--accent-purple)` focus-visible styling for `.ag-inspector-summary`, `.ag-diff-cat-summary`, `.ag-ops-files-summary`, `.ag-lens-reset-btn` (also missing `:hover`), `.ag-lens-tab`, `.ag-lens-item-btn`, `.ag-lens-node-chip`, `.ag-issue-target-btn`, `.ag-backup-row`, `.ag-checkbox-label input`, and `.ag-canvas-wrap button` (inline-styled `CanvasToolbar` controls).
+- [ ] **Invisible keyboard focus on hidden file input (`PortabilityView.tsx`):** `.ag-file-upload-btn` wraps an `opacity: 0` `.ag-file-input`; add `.ag-file-upload-btn:focus-within` border + focus ring so keyboard Tab focus is visible.
+- [ ] **Inconsistent search input focus ring:** Align `.ag-lens-search:focus` (`workbench.css` L1817) with `.ag-input:focus` / `.ag-textarea:focus` (`border-color: var(--accent-purple)` + `box-shadow: 0 0 0 2px var(--accent-purple-dim)`).
+- [ ] **WCAG AA text contrast (`>= 4.5:1`):** Measured `--text-muted` (`#636878`) at `3.04:1–3.57:1` across dark surfaces and `--accent-purple` (`#8b5cf6`) text on `--bg-panel` at `4.27:1`. Keep `tokens.css` intact per `DESIGN.md`, and raise `.ag-lens-empty-note` / `.ag-inspector-muted` to `var(--text-secondary)` (`6.36:1` on `--bg-panel`) and `.ag-issue-target-btn:hover` text to `var(--node-pages)` (`#a78bfa`, `6.65:1` on `--bg-panel`) while keeping `--accent-purple` underline.
+
+### Responsive Fit & Overflow Guards (`1024×768` & `1440×900`)
+- [ ] **Topbar vertical clipping when wrapped around `1024px`:** `.ag-topbar` (L31–41) uses fixed `height: 48px` while `.ag-topbar-controls` wraps (e.g., Snapshot mode or long project names), and `@media (max-width: 860px)` does not trigger at `1024px`. Change `.ag-topbar` to `min-height: 48px; height: auto; padding: 6px 16px;` with `.ag-topbar-brand { flex-shrink: 0; }` and tighten `.ag-topbar` / `.ag-select` inside `@media (max-width: 1120px)` so controls never clip.
+- [ ] **LensBar cramped horizontal scroll at `1024px` with Inspector open (`632px` stage):** `.ag-lens-bar` (L1473–1485) fixes `height: 38px; overflow-x: auto;`. Switch to `min-height: 38px; height: auto; padding: 5px 14px; flex-wrap: wrap;` (preserves `38px` single-row height at `1440px`, wraps cleanly at `1024px`).
+- [ ] **Floating lens panel vertical clearance when `TelemetryDrawer` is open at `1024×768`:** Tighten `@media (max-width: 1120px)` `.ag-lens-panel` to `width: min(296px, calc(100% - 28px)); max-height: calc(100% - 172px);` so it clears wrapped category chips cleanly.
+- [ ] **Rollback modal & form input overflow containment:** Add `max-height: calc(100vh - 40px); overflow: hidden;` on `.ag-modal` and `overflow-y: auto; min-height: 0;` on `.ag-modal-body` so tall diff lists stay scrollable inside `768px` height; change `.ag-input` from `min-width: 210px` to `min-width: 0; width: 220px; max-width: 100%;`.
+
+### CSS Deduplication
+- [ ] **Eliminate redundant `.ag-dot` / `.ag-node-circle` `width`/`height` override (`workbench.css` L130–141):** Share only `border-radius: 9999px; flex-shrink: 0;` and define `.ag-dot` (`7px`) and `.ag-node-circle` (`9px`) separately without duplicate selector overrides.
+
+---
+
+## 4. Deferred Out-of-Scope Observations (Not Modified in Plan 5.1)
+- `src/components/GraphCanvas.tsx` (L439, L466): fallback/empty overlay boxes use inline `borderRadius: '10px'` / `'8px'` instead of `--radius-md` (`3px`).
+- `src/components/CanvasToolbar.tsx`: uses inline `CSSProperties` objects rather than `workbench.css` classes (focus-visible is handled via `.ag-canvas-wrap button:focus-visible` in `workbench.css`).
+- `ProjectIntelligence` header/hash reconciliation (`33` missing `@type:`/`@description:` headers and `3` `changed_records`) — handled in Plan 5.3.
