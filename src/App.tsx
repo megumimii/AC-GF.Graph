@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BackupRollbackView } from './components/BackupRollbackView';
 import { BlastRadiusPanel } from './components/BlastRadiusPanel';
 import { CanvasToolbar } from './components/CanvasToolbar';
 import { CssCascadePanel } from './components/CssCascadePanel';
 import { GraphCanvas, type GraphCanvasHandle } from './components/GraphCanvas';
 import { LensBar } from './components/LensBar';
 import { NodeInspector } from './components/NodeInspector';
+import { PortabilityView } from './components/PortabilityView';
 import { ProjectOverview } from './components/ProjectOverview';
 import { SideRail, type WorkbenchView } from './components/SideRail';
 import { TelemetryDrawer, type TelemetryTab } from './components/TelemetryDrawer';
@@ -29,15 +31,22 @@ import {
 } from './lib/healthOverlay';
 import { normalizeProjectRegistries } from './lib/normalizeGraph';
 import {
+  applyProjectReconcile,
+  createProjectBackup,
+  fetchBackupSnapshot,
   fetchBridgeHealth,
   fetchOperationsLog,
+  fetchProjectBackups,
   fetchProjectDrift,
   fetchProjectRegistries,
   fetchProjects,
   fetchProjectValidation,
+  fetchReconcilePreview,
   requestShutdown,
+  rollbackProjectToBackup,
   triggerIncrementalScan,
 } from './lib/piClient';
+import type { ImportedRegistryResult } from './lib/registryPortability';
 import type {
   GraphNode,
   NodeCategory,
@@ -45,11 +54,13 @@ import type {
   ProjectSummary,
 } from './types/registry';
 import type {
+  BackupSnapshotSummary,
   DriftScanReport,
   GraphLensMode,
   GraphLensOverlay,
   OperationLogEntry,
   PiRegistryChangedPayload,
+  ReconcileReport,
   ValidationReport,
 } from './types/telemetry';
 
@@ -71,6 +82,27 @@ const EMPTY_HEALTH_TELEMETRY: HealthTelemetryResult = {
 function getInitialInspectorOpen(): boolean {
   if (typeof window === 'undefined') return true;
   return window.innerWidth >= 960;
+}
+
+function pickLatestBackupId(
+  items: BackupSnapshotSummary[],
+  preferredId?: string | null
+): string | null {
+  if (items.length === 0) return null;
+  if (preferredId && items.some((item) => item.id === preferredId)) {
+    return preferredId;
+  }
+  const sorted = [...items].sort((a, b) => {
+    const aMs = Date.parse(a.createdAt);
+    const bMs = Date.parse(b.createdAt);
+    const aValid = !Number.isNaN(aMs);
+    const bValid = !Number.isNaN(bMs);
+    if (aValid && bValid && bMs !== aMs) {
+      return bMs - aMs;
+    }
+    return b.id.localeCompare(a.id);
+  });
+  return sorted[0]?.id ?? null;
 }
 
 export function App() {
@@ -114,11 +146,28 @@ export function App() {
   const [operationsScope, setOperationsScope] = useState<'project' | 'all'>('project');
   const [hasUnreadOperations, setHasUnreadOperations] = useState(false);
 
+  const [backups, setBackups] = useState<BackupSnapshotSummary[]>([]);
+  const [selectedBackupId, setSelectedBackupId] = useState<string | null>(null);
+  const [selectedSnapshotBundle, setSelectedSnapshotBundle] =
+    useState<ProjectRegistryBundle | null>(null);
+  const [isLoadingBackups, setIsLoadingBackups] = useState(false);
+  const [isLoadingSnapshot, setIsLoadingSnapshot] = useState(false);
+  const [isCreatingBackup, setIsCreatingBackup] = useState(false);
+  const [isRollingBack, setIsRollingBack] = useState(false);
+  const [backupError, setBackupError] = useState<string | null>(null);
+  const [reconcileReport, setReconcileReport] = useState<ReconcileReport | null>(null);
+  const [isRunningReconcile, setIsRunningReconcile] = useState(false);
+  const [importedSnapshot, setImportedSnapshot] =
+    useState<ImportedRegistryResult | null>(null);
+
   const requestSeqRef = useRef(0);
   const silentRefreshSeqRef = useRef(0);
   const validationSeqRef = useRef(0);
   const scanSeqRef = useRef(0);
   const opsSeqRef = useRef(0);
+  const backupsSeqRef = useRef(0);
+  const snapshotSeqRef = useRef(0);
+  const reconcileSeqRef = useRef(0);
 
   const prevProjectIdRef = useRef<string | null>(null);
   const canvasRef = useRef<GraphCanvasHandle | null>(null);
@@ -127,6 +176,12 @@ export function App() {
 
   const selectedProjectIdRef = useRef(selectedProjectId);
   selectedProjectIdRef.current = selectedProjectId;
+
+  const selectedBackupIdRef = useRef(selectedBackupId);
+  selectedBackupIdRef.current = selectedBackupId;
+
+  const importedSnapshotRef = useRef(importedSnapshot);
+  importedSnapshotRef.current = importedSnapshot;
 
   const lensModeRef = useRef(lensMode);
   lensModeRef.current = lensMode;
@@ -453,6 +508,246 @@ export function App() {
     [silentRefreshWorkspace, runValidationAndDrift, loadOperations]
   );
 
+  const loadBackupSnapshot = useCallback(
+    async (projectId: string, backup: BackupSnapshotSummary | null) => {
+      const seq = ++snapshotSeqRef.current;
+      if (!projectId || !backup || !backup.isComplete) {
+        setSelectedSnapshotBundle(null);
+        setIsLoadingSnapshot(false);
+        return;
+      }
+
+      setIsLoadingSnapshot(true);
+      try {
+        const snapBundle = await fetchBackupSnapshot(projectId, backup.id);
+        if (
+          seq !== snapshotSeqRef.current ||
+          selectedProjectIdRef.current !== projectId ||
+          selectedBackupIdRef.current !== backup.id
+        ) {
+          return;
+        }
+        setSelectedSnapshotBundle(snapBundle);
+      } catch (err) {
+        if (
+          seq !== snapshotSeqRef.current ||
+          selectedProjectIdRef.current !== projectId
+        ) {
+          return;
+        }
+        setSelectedSnapshotBundle(null);
+        setBackupError(
+          err instanceof Error ? err.message : 'Failed to load backup snapshot'
+        );
+      } finally {
+        if (seq === snapshotSeqRef.current) {
+          setIsLoadingSnapshot(false);
+        }
+      }
+    },
+    []
+  );
+
+  const loadBackups = useCallback(
+    async (projectId: string, preferredBackupId?: string | null) => {
+      const seq = ++backupsSeqRef.current;
+      setIsLoadingBackups(true);
+      setBackupError(null);
+
+      try {
+        const list = await fetchProjectBackups(projectId);
+        if (
+          seq !== backupsSeqRef.current ||
+          selectedProjectIdRef.current !== projectId
+        ) {
+          return;
+        }
+        setBackups(list);
+
+        const nextBackupId = pickLatestBackupId(
+          list,
+          preferredBackupId ?? selectedBackupIdRef.current
+        );
+        selectedBackupIdRef.current = nextBackupId;
+        setSelectedBackupId(nextBackupId);
+
+        const target =
+          nextBackupId !== null
+            ? (list.find((item) => item.id === nextBackupId) ?? null)
+            : null;
+        await loadBackupSnapshot(projectId, target);
+      } catch (err) {
+        if (
+          seq !== backupsSeqRef.current ||
+          selectedProjectIdRef.current !== projectId
+        ) {
+          return;
+        }
+        setBackupError(
+          err instanceof Error ? err.message : 'Failed to list backup snapshots'
+        );
+      } finally {
+        if (seq === backupsSeqRef.current) {
+          setIsLoadingBackups(false);
+        }
+      }
+    },
+    [loadBackupSnapshot]
+  );
+
+  const handleSelectBackup = useCallback(
+    (backupId: string) => {
+      const projectId = selectedProjectIdRef.current;
+      selectedBackupIdRef.current = backupId;
+      setSelectedBackupId(backupId);
+      setBackupError(null);
+      if (!projectId) {
+        setSelectedSnapshotBundle(null);
+        return;
+      }
+      const target = backups.find((item) => item.id === backupId) ?? null;
+      void loadBackupSnapshot(projectId, target);
+    },
+    [backups, loadBackupSnapshot]
+  );
+
+  const handleCreateBackup = useCallback(
+    async (label: string) => {
+      const projectId = selectedProjectIdRef.current;
+      if (!projectId || importedSnapshotRef.current) return;
+
+      setIsCreatingBackup(true);
+      setBackupError(null);
+      try {
+        const result = await createProjectBackup(projectId, label);
+        if (selectedProjectIdRef.current !== projectId) return;
+        await loadBackups(projectId, result.backupId);
+        if (telemetryOpenRef.current && telemetryTabRef.current === 'operations') {
+          void loadOperations(operationsScopeRef.current, projectId);
+        }
+      } catch (err) {
+        if (selectedProjectIdRef.current === projectId) {
+          setBackupError(
+            err instanceof Error ? err.message : 'Failed to create backup snapshot'
+          );
+        }
+      } finally {
+        setIsCreatingBackup(false);
+      }
+    },
+    [loadBackups, loadOperations]
+  );
+
+  const handleConfirmRollback = useCallback(
+    async (backupId: string) => {
+      const projectId = selectedProjectIdRef.current;
+      if (!projectId || importedSnapshotRef.current) return;
+
+      setIsRollingBack(true);
+      setBackupError(null);
+      try {
+        await rollbackProjectToBackup(projectId, backupId);
+        if (selectedProjectIdRef.current !== projectId) return;
+        await silentRefreshWorkspace([projectId]);
+        if (selectedProjectIdRef.current !== projectId) return;
+        await Promise.allSettled([
+          runValidationAndDrift(projectId),
+          loadBackups(projectId, backupId),
+        ]);
+        if (telemetryOpenRef.current && telemetryTabRef.current === 'operations') {
+          void loadOperations(operationsScopeRef.current, projectId);
+        }
+      } catch (err) {
+        if (selectedProjectIdRef.current === projectId) {
+          setBackupError(
+            err instanceof Error
+              ? err.message
+              : 'Failed to roll back to backup snapshot'
+          );
+        }
+      } finally {
+        setIsRollingBack(false);
+      }
+    },
+    [silentRefreshWorkspace, runValidationAndDrift, loadBackups, loadOperations]
+  );
+
+  const handlePreviewReconcile = useCallback(async () => {
+    const projectId = selectedProjectIdRef.current;
+    if (!projectId) return;
+
+    const seq = ++reconcileSeqRef.current;
+    setIsRunningReconcile(true);
+    setBackupError(null);
+    try {
+      const report = await fetchReconcilePreview(projectId);
+      if (
+        seq !== reconcileSeqRef.current ||
+        selectedProjectIdRef.current !== projectId
+      ) {
+        return;
+      }
+      setReconcileReport(report);
+    } catch (err) {
+      if (
+        seq === reconcileSeqRef.current &&
+        selectedProjectIdRef.current === projectId
+      ) {
+        setBackupError(
+          err instanceof Error ? err.message : 'Reconcile dry-run preview failed'
+        );
+      }
+    } finally {
+      if (seq === reconcileSeqRef.current) {
+        setIsRunningReconcile(false);
+      }
+    }
+  }, []);
+
+  const handleApplyReconcile = useCallback(
+    async (pruneMissing: boolean) => {
+      const projectId = selectedProjectIdRef.current;
+      if (!projectId || importedSnapshotRef.current) return;
+
+      const seq = ++reconcileSeqRef.current;
+      setIsRunningReconcile(true);
+      setBackupError(null);
+      try {
+        const report = await applyProjectReconcile(projectId, { pruneMissing });
+        if (
+          seq !== reconcileSeqRef.current ||
+          selectedProjectIdRef.current !== projectId
+        ) {
+          return;
+        }
+        setReconcileReport(report);
+        await silentRefreshWorkspace([projectId]);
+        if (selectedProjectIdRef.current !== projectId) return;
+        await Promise.allSettled([
+          runValidationAndDrift(projectId),
+          loadBackups(projectId),
+        ]);
+        if (telemetryOpenRef.current && telemetryTabRef.current === 'operations') {
+          void loadOperations(operationsScopeRef.current, projectId);
+        }
+      } catch (err) {
+        if (
+          seq === reconcileSeqRef.current &&
+          selectedProjectIdRef.current === projectId
+        ) {
+          setBackupError(
+            err instanceof Error ? err.message : 'Reconcile apply failed'
+          );
+        }
+      } finally {
+        if (seq === reconcileSeqRef.current) {
+          setIsRunningReconcile(false);
+        }
+      }
+    },
+    [silentRefreshWorkspace, runValidationAndDrift, loadBackups, loadOperations]
+  );
+
   usePiLiveSync({
     onRegistryChanged: useCallback(
       (payload: PiRegistryChangedPayload) => {
@@ -466,6 +761,9 @@ export function App() {
 
         if (touchesActive && activeId) {
           setIsValidationStale(true);
+          if (importedSnapshotRef.current !== null) {
+            return;
+          }
           const healthUiActive =
             lensModeRef.current === 'health' ||
             (telemetryOpenRef.current && telemetryTabRef.current === 'issues');
@@ -476,7 +774,10 @@ export function App() {
             const targetId = activeId;
             healthDebounceTimerRef.current = window.setTimeout(() => {
               healthDebounceTimerRef.current = null;
-              if (selectedProjectIdRef.current === targetId) {
+              if (
+                selectedProjectIdRef.current === targetId &&
+                importedSnapshotRef.current === null
+              ) {
                 void runValidationAndDrift(targetId);
               }
             }, 350);
@@ -504,7 +805,7 @@ export function App() {
   }, []);
 
   const handleSelectProject = useCallback(async (projectId: string) => {
-    if (!projectId) return;
+    if (!projectId || importedSnapshotRef.current) return;
     const seq = ++requestSeqRef.current;
     setSelectedProjectId(projectId);
     setSelectedNodeId(null);
@@ -543,6 +844,10 @@ export function App() {
       }
       validationSeqRef.current += 1;
       scanSeqRef.current += 1;
+      backupsSeqRef.current += 1;
+      snapshotSeqRef.current += 1;
+      reconcileSeqRef.current += 1;
+      selectedBackupIdRef.current = null;
       setIsValidating(false);
       setIsScanning(false);
       setSelectedNodeId(null);
@@ -553,9 +858,20 @@ export function App() {
       setDriftReport(null);
       setValidationError(null);
       setIsValidationStale(false);
+      setBackups([]);
+      setSelectedBackupId(null);
+      setSelectedSnapshotBundle(null);
+      setIsLoadingBackups(false);
+      setIsLoadingSnapshot(false);
+      setIsCreatingBackup(false);
+      setIsRollingBack(false);
+      setBackupError(null);
+      setReconcileReport(null);
+      setIsRunningReconcile(false);
 
       if (
         selectedProjectId &&
+        importedSnapshotRef.current === null &&
         (lensModeRef.current === 'health' ||
           (telemetryOpenRef.current && telemetryTabRef.current === 'issues'))
       ) {
@@ -563,6 +879,12 @@ export function App() {
       }
     }
   }, [selectedProjectId, runValidationAndDrift]);
+
+  useEffect(() => {
+    if (activeView === 'backups' && selectedProjectId && !importedSnapshot) {
+      void loadBackups(selectedProjectId);
+    }
+  }, [activeView, selectedProjectId, importedSnapshot, loadBackups]);
 
   useEffect(() => {
     if (!telemetryOpen || telemetryTab !== 'operations') return;
@@ -584,10 +906,16 @@ export function App() {
     }
   }, []);
 
+  const isSnapshotMode = importedSnapshot !== null;
+  const activeBundle = importedSnapshot ? importedSnapshot.bundle : bundle;
+  const importedSnapshotName = importedSnapshot
+    ? importedSnapshot.bundle.project_info.name || importedSnapshot.bundle.project_info.id
+    : null;
+
   const normalizedGraph = useMemo(() => {
-    if (!bundle) return null;
-    return normalizeProjectRegistries(bundle);
-  }, [bundle]);
+    if (!activeBundle) return null;
+    return normalizeProjectRegistries(activeBundle);
+  }, [activeBundle]);
 
   const nodeLookup = useMemo(() => {
     const map = new Map<string, GraphNode>();
@@ -625,10 +953,38 @@ export function App() {
     return projects.find((p) => p.id === selectedProjectId) ?? null;
   }, [projects, selectedProjectId]);
 
+  const activeSummary = useMemo<ProjectSummary | null>(() => {
+    if (importedSnapshot) {
+      const snap = importedSnapshot.bundle;
+      return {
+        id: snap.project_info.id,
+        name: snap.project_info.name,
+        description: snap.project_info.description,
+        root_path: snap.project_info.root_path,
+        updated_at: snap.project_info.updated_at,
+        counts: {
+          pages: Object.keys(snap.pages.records).length,
+          components: Object.keys(snap.components.records).length,
+          functionalities: Object.keys(snap.functionalities.records).length,
+          stylesheets: Object.keys(snap.stylesheets.records).length,
+          assets: Object.keys(snap.assets.records).length,
+        },
+      };
+    }
+    return selectedSummary;
+  }, [importedSnapshot, selectedSummary]);
+
+  const activeValidationReport = isSnapshotMode ? null : validationReport;
+  const activeDriftReport = isSnapshotMode ? null : driftReport;
+
   const healthTelemetry = useMemo(() => {
     if (!normalizedGraph) return EMPTY_HEALTH_TELEMETRY;
-    return computeHealthTelemetry(normalizedGraph, validationReport, driftReport);
-  }, [normalizedGraph, validationReport, driftReport]);
+    return computeHealthTelemetry(
+      normalizedGraph,
+      activeValidationReport,
+      activeDriftReport
+    );
+  }, [normalizedGraph, activeValidationReport, activeDriftReport]);
 
   const selectedNodeHealth = useMemo(() => {
     if (!selectedNode) return null;
@@ -811,13 +1167,42 @@ export function App() {
 
   const ensureIssuesLoaded = useCallback(
     (projectId: string | null) => {
-      if (!projectId) return;
+      if (!projectId || importedSnapshotRef.current !== null) return;
       if ((!validationReport && !driftReport) || isValidationStale) {
         void runValidationAndDrift(projectId);
       }
     },
     [validationReport, driftReport, isValidationStale, runValidationAndDrift]
   );
+
+  const handleImportSnapshot = useCallback((result: ImportedRegistryResult) => {
+    setImportedSnapshot(result);
+    setSelectedNodeId(null);
+    setBlastRootNodeId(null);
+    setFocusDepth(null);
+    setCssSelection({ kind: 'all' });
+    setLensMode('architecture');
+    setHiddenCategories(new Set());
+    setActiveView('graph');
+  }, []);
+
+  const handleExitSnapshot = useCallback(() => {
+    setImportedSnapshot(null);
+    setSelectedNodeId(null);
+    setBlastRootNodeId(null);
+    setFocusDepth(null);
+    setCssSelection({ kind: 'all' });
+    setLensMode('architecture');
+    setHiddenCategories(new Set());
+
+    const activeId = selectedProjectIdRef.current;
+    if (activeId) {
+      void silentRefreshWorkspace([activeId]);
+      if (telemetryOpenRef.current && telemetryTabRef.current === 'issues') {
+        void runValidationAndDrift(activeId);
+      }
+    }
+  }, [silentRefreshWorkspace, runValidationAndDrift]);
 
   const handleChangeLens = useCallback(
     (nextLens: GraphLensMode) => {
@@ -885,7 +1270,7 @@ export function App() {
   }
 
   const hasActiveGraph =
-    projects.length > 0 && normalizedGraph !== null && error === null;
+    normalizedGraph !== null && (isSnapshotMode || (projects.length > 0 && error === null));
 
   return (
     <div className="ag-shell">
@@ -902,10 +1287,18 @@ export function App() {
           normalizedGraph ? healthTelemetry.counts.errors > 0 : undefined
         }
         isValidating={isValidating}
+        importedSnapshotName={importedSnapshotName}
+        onExitSnapshot={handleExitSnapshot}
         onSelectProject={(id) => void handleSelectProject(id)}
-        onRefresh={() => void loadWorkspace(selectedProjectId)}
+        onRefresh={() => {
+          if (!isSnapshotMode) {
+            void loadWorkspace(selectedProjectId);
+          }
+        }}
         onValidate={() => {
-          if (selectedProjectId) void runValidationAndDrift(selectedProjectId);
+          if (!isSnapshotMode && selectedProjectId) {
+            void runValidationAndDrift(selectedProjectId);
+          }
         }}
         onOpenIssuesQueue={handleOpenIssuesQueue}
         onConfirmShutdown={() => void handleConfirmShutdown()}
@@ -940,15 +1333,48 @@ export function App() {
         />
 
         <main className="ag-stage">
-          {!hasActiveGraph || activeView === 'overview' ? (
+          {activeView === 'portability' ? (
+            <PortabilityView
+              bundle={activeBundle}
+              isSnapshotReadOnly={isSnapshotMode}
+              onImportSnapshot={handleImportSnapshot}
+              onExitSnapshot={handleExitSnapshot}
+            />
+          ) : activeView === 'backups' ? (
+            <BackupRollbackView
+              projectId={selectedProjectId}
+              currentBundle={bundle}
+              backups={backups}
+              selectedBackupId={selectedBackupId}
+              selectedSnapshotBundle={selectedSnapshotBundle}
+              isLoadingBackups={isLoadingBackups}
+              isLoadingSnapshot={isLoadingSnapshot}
+              isCreatingBackup={isCreatingBackup}
+              isRollingBack={isRollingBack}
+              reconcileReport={reconcileReport}
+              isRunningReconcile={isRunningReconcile}
+              errorMessage={backupError}
+              isSnapshotReadOnly={isSnapshotMode}
+              onRefreshBackups={() => {
+                if (selectedProjectId) void loadBackups(selectedProjectId);
+              }}
+              onSelectBackup={handleSelectBackup}
+              onCreateBackup={handleCreateBackup}
+              onConfirmRollback={handleConfirmRollback}
+              onPreviewReconcile={() => void handlePreviewReconcile()}
+              onApplyReconcile={(pruneMissing) =>
+                void handleApplyReconcile(pruneMissing)
+              }
+            />
+          ) : !hasActiveGraph || activeView === 'overview' ? (
             <div className="ag-stage-scroll">
               <ProjectOverview
-                projects={projects}
-                selectedSummary={selectedSummary}
+                projects={isSnapshotMode && activeSummary ? [activeSummary] : projects}
+                selectedSummary={activeSummary}
                 graph={normalizedGraph}
                 piRoot={piRoot}
-                isLoading={isLoading}
-                error={error}
+                isLoading={isSnapshotMode ? false : isLoading}
+                error={isSnapshotMode ? null : error}
                 onRetry={() => void loadWorkspace(selectedProjectId)}
               />
             </div>
@@ -960,12 +1386,16 @@ export function App() {
                 healthCounts={healthTelemetry.counts}
                 isValidating={isValidating}
                 isScanning={isScanning}
-                isValidationStale={isValidationStale}
+                isValidationStale={isSnapshotMode ? false : isValidationStale}
                 onValidate={() => {
-                  if (selectedProjectId) void runValidationAndDrift(selectedProjectId);
+                  if (!isSnapshotMode && selectedProjectId) {
+                    void runValidationAndDrift(selectedProjectId);
+                  }
                 }}
                 onIncrementalScan={() => {
-                  if (selectedProjectId) void runIncrementalScan(selectedProjectId);
+                  if (!isSnapshotMode && selectedProjectId) {
+                    void runIncrementalScan(selectedProjectId);
+                  }
                 }}
                 onOpenIssuesQueue={handleOpenIssuesQueue}
               />
@@ -1032,22 +1462,29 @@ export function App() {
             activeTab={telemetryTab}
             onChangeTab={handleSelectTelemetryTab}
             onClose={() => setTelemetryOpen(false)}
-            activeProjectId={selectedProjectId}
+            activeProjectId={isSnapshotMode ? null : selectedProjectId}
             health={healthTelemetry}
-            validationReport={validationReport}
-            driftReport={driftReport}
+            validationReport={activeValidationReport}
+            driftReport={activeDriftReport}
             isValidating={isValidating}
             isScanning={isScanning}
-            validationError={validationError}
+            validationError={isSnapshotMode ? null : validationError}
             onRunValidate={() => {
-              if (selectedProjectId) void runValidate(selectedProjectId);
+              if (!isSnapshotMode && selectedProjectId) {
+                void runValidate(selectedProjectId);
+              }
             }}
             onRunDriftCheck={() => {
-              if (selectedProjectId) void runDriftCheck(selectedProjectId);
+              if (!isSnapshotMode && selectedProjectId) {
+                void runDriftCheck(selectedProjectId);
+              }
             }}
             onRunIncrementalScan={() => {
-              if (selectedProjectId) void runIncrementalScan(selectedProjectId);
+              if (!isSnapshotMode && selectedProjectId) {
+                void runIncrementalScan(selectedProjectId);
+              }
             }}
+            onOpenReconcile={() => setActiveView('backups')}
             onNavigateNode={focusAndInspectNode}
             operations={operations}
             isLoadingOperations={isLoadingOperations}
@@ -1077,6 +1514,8 @@ export function App() {
                 selectedNode !== null &&
                 blastRootNodeId === selectedNode.id
               }
+              projectRootPath={activeBundle?.project_info.root_path ?? null}
+              piRoot={piRoot}
               onToggleFocus={() => {
                 if (!selectedNode) return;
                 handleToggleFocusNode(selectedNode.id);

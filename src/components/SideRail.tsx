@@ -1,6 +1,6 @@
 import type { TelemetryTab } from './TelemetryDrawer';
 
-export type WorkbenchView = 'graph' | 'overview';
+export type WorkbenchView = 'graph' | 'overview' | 'backups' | 'portability';
 
 export interface SideRailProps {
   activeView: WorkbenchView;
@@ -70,6 +70,67 @@ export function SideRail({
             <rect x="11" y="3" width="6" height="6" rx="1.5" stroke="currentColor" strokeWidth="1.4" />
             <rect x="3" y="11" width="6" height="6" rx="1.5" stroke="currentColor" strokeWidth="1.4" />
             <rect x="11" y="11" width="6" height="6" rx="1.5" stroke="currentColor" strokeWidth="1.4" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          className="ag-rail-btn"
+          data-active={activeView === 'backups'}
+          aria-pressed={activeView === 'backups'}
+          aria-label="Backups & Rollback"
+          title="Backups & Rollback"
+          disabled={disabled}
+          onClick={() => onChangeView('backups')}
+        >
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path
+              d="M4.25 8.5A6.25 6.25 0 1 1 5.6 14"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+            />
+            <path
+              d="M3.25 5.25v3.5h3.5"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M10 6.75v3.5l2.25 1.5"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          className="ag-rail-btn"
+          data-active={activeView === 'portability'}
+          aria-pressed={activeView === 'portability'}
+          aria-label="Import / Export"
+          title="Import / Export (.md / .txt)"
+          onClick={() => onChangeView('portability')}
+        >
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path
+              d="M6.5 14V4.5m0 0L3.75 7.25M6.5 4.5l2.75 2.75"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M13.5 6v9.5m0 0l-2.75-2.75m2.75 2.75l2.75-2.75"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </svg>
         </button>
       </div>

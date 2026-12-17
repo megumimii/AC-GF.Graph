@@ -10,6 +10,8 @@ interface TopBarProps {
   issueCountOverride?: number;
   hasErrors?: boolean;
   isValidating?: boolean;
+  importedSnapshotName?: string | null;
+  onExitSnapshot?: () => void;
   onSelectProject: (projectId: string) => void;
   onRefresh: () => void;
   onValidate?: () => void;
@@ -26,6 +28,8 @@ export function TopBar({
   issueCountOverride,
   hasErrors,
   isValidating = false,
+  importedSnapshotName = null,
+  onExitSnapshot,
   onSelectProject,
   onRefresh,
   onValidate,
@@ -34,6 +38,7 @@ export function TopBar({
 }: TopBarProps) {
   const [confirmingExit, setConfirmingExit] = useState(false);
 
+  const isSnapshotMode = Boolean(importedSnapshotName);
   const issueCount = issueCountOverride ?? stats?.issueCount ?? 0;
   const resolvedHasErrors = hasErrors ?? issueCount > 0;
   const issueStatus = resolvedHasErrors
@@ -57,12 +62,40 @@ export function TopBar({
       </div>
 
       <div className="ag-topbar-controls">
+        {importedSnapshotName ? (
+          <div className="ag-topbar-snapshot" role="status" aria-label="Read-Only Imported Snapshot">
+            <span className="ag-status-badge" data-status="virtual">
+              Read-Only
+            </span>
+            <span
+              title={`Inspecting imported snapshot: ${importedSnapshotName}`}
+              style={{
+                maxWidth: '180px',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {importedSnapshotName}
+            </span>
+            {onExitSnapshot ? (
+              <button
+                type="button"
+                className="ag-btn ag-topbar-snapshot-exit"
+                onClick={onExitSnapshot}
+                disabled={isShuttingDown}
+              >
+                Exit Snapshot
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
         <label className="ag-select-wrap" aria-label="Active ProjectIntelligence project">
           <span className="ag-select-label">Project</span>
           <select
             className="ag-select"
             value={selectedProjectId ?? ''}
-            disabled={projects.length === 0 || isShuttingDown}
+            disabled={projects.length === 0 || isShuttingDown || isSnapshotMode}
             onChange={(event) => onSelectProject(event.target.value)}
           >
             {projects.length === 0 ? (
@@ -108,9 +141,14 @@ export function TopBar({
             isValidating ||
             isLoading ||
             isShuttingDown ||
+            isSnapshotMode ||
             !onValidate
           }
-          title="Run read-only registry validation and source drift check"
+          title={
+            isSnapshotMode
+              ? 'Disabled while inspecting an imported read-only snapshot'
+              : 'Run read-only registry validation and source drift check'
+          }
         >
           {isValidating ? 'Validating…' : 'Validate'}
         </button>
@@ -119,8 +157,12 @@ export function TopBar({
           type="button"
           className="ag-btn"
           onClick={onRefresh}
-          disabled={isLoading || isShuttingDown}
-          title="Reload canonical ProjectIntelligence registries"
+          disabled={isLoading || isShuttingDown || isSnapshotMode}
+          title={
+            isSnapshotMode
+              ? 'Disabled while inspecting an imported read-only snapshot'
+              : 'Reload canonical ProjectIntelligence registries'
+          }
         >
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path
