@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17T11:36:00+08:00
+updated: 2026-12-17T22:39:00+08:00
 ---
 
 # Project State
@@ -7,17 +7,17 @@ updated: 2026-12-17T11:36:00+08:00
 ## Current Position
 
 **Milestone:** v1.0 — AG-CF.Graph Companion App
-**Phase:** 4 - Emergency Rollback, Agent Workflows, `.md`/`.txt` Import/Export & Python Scanner Enhancements (Completed & Verified)
-**Status:** Verified (16/16 must-haves PASS — see `.gsd/phases/4/VERIFICATION.md`)
-**Plan:** All 5 plans complete (`1-PLAN.md`–`5-PLAN.md` across 3 waves)
+**Phase:** 5 - UI Craft Audit (`anti-ui-slop` / `impeccable`), Scale Verification & Release Polish
+**Status:** Ready for execution
+**Plan:** 3 plans created across 2 waves (`1-PLAN.md`–`3-PLAN.md`)
 
 ## Last Action
 
-Completed `/execute 4` across all 3 waves (`4.1` + `4.2` + `4.3` → `4.4` → `4.5`) and independently verified 16/16 must-haves via `gsd-verifier` (`.gsd/phases/4/VERIFICATION.md`).
+Completed `/plan 5`: audited CSS craft baseline (`src/styles/workbench.css`), file-size Ponytail targets (`src/App.tsx`), scale stress coverage, Windows launcher/shutdown lifecycle, and missing `README.md` in `.gsd/phases/5/RESEARCH.md`, and created 3 atomic execution plans across 2 waves (`5.1` + `5.2` in Wave 1 → `5.3` in Wave 2).
 
 ## Next Steps
 
-1. Run `/plan 5` to plan Phase 5 (UI Craft Audit `anti-ui-slop` / `impeccable`, 2,000+ circular-node scale verification, Windows launcher/shutdown verification, and release polish).
+1. `/execute 5` — run all 3 Phase 5 plans (`5.1` + `5.2` in wave 1 → `5.3` in wave 2).
 
 ## Active Decisions
 
@@ -33,6 +33,7 @@ Completed `/execute 4` across all 3 waves (`4.1` + `4.2` + `4.3` → `4.4` → `
 | Quality & Coding Skills | `ponytail` (simple code), `anti-ui-slop` & `impeccable` (`Operate` mode) | 2026-12-17 | Phase 1–5 |
 | Python Scanner Integration | Extend existing `ProjectIntelligence/scripts/` (`project_scanner.py`, `transaction_manager.py`, `dependency_analyzer.py`, `registry_validator.py`) for the 6 missing capabilities rather than creating duplicate `scanner/` + `registry/` trees | 2026-12-17 | Phase 4 (`4.1`) |
 | `.md` / `.txt` Portability | Human-readable structured sections + embedded v1 JSON block (`mode: 'exact'`) with fallback deterministic section parser (`mode: 'parsed'`) opening in strictly read-only Imported Snapshot mode | 2026-12-17 | Phase 4 (`4.3`–`4.5`) |
+| Phase 5 Ponytail Scope | Extract only cohesive `usePiHealth` & `usePiBackups` hooks from `src/App.tsx` and prune confirmed dead CSS; skip rewriting already-tested libraries | 2026-12-17 | Phase 5 (`5.1`) |
 
 ## Blockers
 
@@ -44,4 +45,4 @@ None.
 
 ## Session Context
 
-Phase 1 (`8579557`, 8/8 verified), Phase 2 (`42fd595`, 9/9 verified), Phase 3 (16/16 verified), and Phase 4 (16/16 verified) are complete. Ready for `/plan 5`.
+Phases 1 (`8/8`), 2 (`9/9`), 3 (`16/16`), and 4 (`16/16`) are complete and verified. Phase 5 is planned (`1-PLAN.md`–`3-PLAN.md` across 2 waves) and ready for `/execute 5`.
