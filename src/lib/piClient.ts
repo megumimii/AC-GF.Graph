@@ -1,7 +1,11 @@
 import type { ProjectRegistryBundle, ProjectSummary } from '../types/registry';
 import type {
+  BackupCreateResult,
+  BackupSnapshotSummary,
   DriftScanReport,
   OperationLogEntry,
+  ReconcileReport,
+  RollbackResult,
   ValidationReport,
 } from '../types/telemetry';
 
@@ -76,6 +80,81 @@ export function triggerIncrementalScan(projectId: string): Promise<DriftScanRepo
       headers: {
         'X-AG-Action': 'scan',
       },
+    }
+  );
+}
+
+export async function fetchProjectBackups(projectId: string): Promise<BackupSnapshotSummary[]> {
+  const data = await readBridgeJson<{ backups?: BackupSnapshotSummary[] }>(
+    `/__pi/projects/${encodeURIComponent(projectId)}/backups`
+  );
+  return Array.isArray(data.backups) ? data.backups : [];
+}
+
+export function fetchBackupSnapshot(
+  projectId: string,
+  backupId: string
+): Promise<ProjectRegistryBundle> {
+  return readBridgeJson<ProjectRegistryBundle>(
+    `/__pi/projects/${encodeURIComponent(projectId)}/backups/${encodeURIComponent(backupId)}`
+  );
+}
+
+export function createProjectBackup(
+  projectId: string,
+  label?: string
+): Promise<BackupCreateResult> {
+  const trimmed = label?.trim();
+  return readBridgeJson<BackupCreateResult>(
+    `/__pi/projects/${encodeURIComponent(projectId)}/backups`,
+    {
+      method: 'POST',
+      headers: {
+        'X-AG-Action': 'backup',
+        ...(trimmed ? { 'Content-Type': 'application/json' } : {}),
+      },
+      ...(trimmed ? { body: JSON.stringify({ label: trimmed }) } : {}),
+    }
+  );
+}
+
+export function rollbackProjectToBackup(
+  projectId: string,
+  backupId: string
+): Promise<RollbackResult> {
+  return readBridgeJson<RollbackResult>(
+    `/__pi/projects/${encodeURIComponent(projectId)}/rollback`,
+    {
+      method: 'POST',
+      headers: {
+        'X-AG-Action': 'rollback',
+        'X-AG-Confirm': 'rollback',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ backupId }),
+    }
+  );
+}
+
+export function fetchReconcilePreview(projectId: string): Promise<ReconcileReport> {
+  return readBridgeJson<ReconcileReport>(
+    `/__pi/projects/${encodeURIComponent(projectId)}/reconcile`
+  );
+}
+
+export function applyProjectReconcile(
+  projectId: string,
+  options?: { pruneMissing?: boolean }
+): Promise<ReconcileReport> {
+  return readBridgeJson<ReconcileReport>(
+    `/__pi/projects/${encodeURIComponent(projectId)}/reconcile`,
+    {
+      method: 'POST',
+      headers: {
+        'X-AG-Action': 'reconcile',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ pruneMissing: Boolean(options?.pruneMissing) }),
     }
   );
 }

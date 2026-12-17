@@ -15,10 +15,17 @@ import {
   PiScriptError,
   type PiProcessRunner,
   type PiScriptConfig,
+  createProjectBackup,
+  listProjectBackups,
   readOperationsLog,
+  resolveSafeBackupDir,
   runDriftScan,
   runIncrementalScan,
+  runProjectRollback,
+  runReconcileApply,
+  runReconcileDryRun,
   runValidation,
+  validateBackupId,
 } from './piScripts';
 import { PROJECT_ID_PATTERN, setupPiWatcher } from './piWatcher';
 
@@ -38,6 +45,8 @@ const COLLECTION_CATEGORIES: readonly CollectionCategory[] = [
   'stylesheets',
   'assets',
 ];
+
+const MAX_BODY_BYTES = 16 * 1024;
 
 function sendJson(res: ServerResponse, statusCode: number, payload: unknown): void {
   res.statusCode = statusCode;
@@ -143,11 +152,56 @@ function normalizeCollection<T>(
   };
 }
 
-async function loadProjectBundle(
-  projectDir: string,
+async function readOptionalJsonBody(
+  req: IncomingMessage,
+  maxBytes = MAX_BODY_BYTES
+): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    totalBytes += buf.length;
+    if (totalBytes > maxBytes) {
+      throw new PiScriptError(400, `Request body exceeds ${maxBytes} bytes limit`);
+    }
+    chunks.push(buf);
+  }
+
+  const raw = Buffer.concat(chunks).toString('utf-8').trim();
+  if (!raw) {
+    return {};
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new PiScriptError(400, 'Malformed JSON request body');
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new PiScriptError(400, 'JSON object request body expected');
+  }
+
+  return parsed as Record<string, unknown>;
+}
+
+function decodeBackupIdParam(rawBackupId: string): string {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(rawBackupId);
+  } catch {
+    throw new PiScriptError(400, 'Invalid backup ID');
+  }
+  return validateBackupId(decoded);
+}
+
+async function loadProjectBundleFromDir(
+  dirPath: string,
   fallbackId: string
 ): Promise<ProjectRegistryBundle | null> {
-  const rawInfo = await readJsonFile(path.join(projectDir, 'project_info.json'));
+  const rawInfo = await readJsonFile(path.join(dirPath, 'project_info.json'));
   if (!rawInfo || typeof rawInfo !== 'object' || Array.isArray(rawInfo)) {
     return null;
   }
@@ -183,7 +237,7 @@ async function loadProjectBundle(
 
   const collections = await Promise.all(
     COLLECTION_CATEGORIES.map(async (category) => {
-      const raw = await readJsonFile(path.join(projectDir, `${category}.json`));
+      const raw = await readJsonFile(path.join(dirPath, `${category}.json`));
       return normalizeCollection(raw, category);
     })
   );
@@ -231,7 +285,7 @@ async function listProjects(projectsRoot: string): Promise<ProjectSummary[]> {
     if (!projectDir) continue;
 
     try {
-      const bundle = await loadProjectBundle(projectDir, entry.name);
+      const bundle = await loadProjectBundleFromDir(projectDir, entry.name);
       if (bundle) {
         summaries.push(summarizeBundle(bundle));
       }
@@ -255,7 +309,7 @@ export function piBridgePlugin(options: PiBridgePluginOptions = {}): Plugin {
         scriptsDir: options.scriptsDir,
         runner: options.scriptRunner,
       };
-      const activeScans = new Set<string>();
+      const activeMutations = new Set<string>();
       const watcher = setupPiWatcher(server, () => resolvePiRoot(options.piRoot), {
         watchDebounceMs: options.watchDebounceMs,
       });
@@ -328,22 +382,17 @@ export function piBridgePlugin(options: PiBridgePluginOptions = {}): Plugin {
             return;
           }
 
-          const projectActionMatch = pathname.match(
-            /^\/__pi\/projects\/(.*)\/(registries|validate|drift|scan)$/
+          const backupSnapshotMatch = pathname.match(
+            /^\/__pi\/projects\/(.*?)\/backups\/(.+)$/
           );
-          if (projectActionMatch) {
-            const [, rawProjectId, action] = projectActionMatch;
-            const expectedMethod = action === 'scan' ? 'POST' : 'GET';
-            if (method !== expectedMethod) {
+          if (backupSnapshotMatch) {
+            const [, rawProjectId, rawBackupId] = backupSnapshotMatch;
+            if (method !== 'GET') {
               sendJson(res, 405, { error: 'Method Not Allowed' });
               return;
             }
             if (!isLocalhostHost(req.headers.host)) {
               sendJson(res, 403, { error: 'Localhost request required' });
-              return;
-            }
-            if (action === 'scan' && req.headers['x-ag-action'] !== 'scan') {
-              sendJson(res, 403, { error: 'Confirmed X-AG-Action: scan header required' });
               return;
             }
 
@@ -354,8 +403,87 @@ export function piBridgePlugin(options: PiBridgePluginOptions = {}): Plugin {
             }
 
             const projectId = decodeURIComponent(rawProjectId);
+            const backupId = decodeBackupIdParam(rawBackupId);
+
+            if (!(await isFile(path.join(projectDir, 'project_info.json')))) {
+              sendJson(res, 404, { error: 'Project not found' });
+              return;
+            }
+
+            const backupDir = resolveSafeBackupDir(piRoot, projectId, backupId);
+            if (!(await isDirectory(backupDir))) {
+              sendJson(res, 404, { error: 'Backup snapshot not found' });
+              return;
+            }
+
+            const bundle = await loadProjectBundleFromDir(backupDir, projectId);
+            if (!bundle) {
+              sendJson(res, 404, { error: 'Backup snapshot not found' });
+              return;
+            }
+            sendJson(res, 200, bundle);
+            return;
+          }
+
+          const projectActionMatch = pathname.match(
+            /^\/__pi\/projects\/(.*)\/(registries|validate|drift|scan|backups|rollback|reconcile)$/
+          );
+          if (projectActionMatch) {
+            const [, rawProjectId, action] = projectActionMatch;
+            const allowsGet =
+              action === 'registries' ||
+              action === 'validate' ||
+              action === 'drift' ||
+              action === 'backups' ||
+              action === 'reconcile';
+            const allowsPost =
+              action === 'scan' ||
+              action === 'backups' ||
+              action === 'rollback' ||
+              action === 'reconcile';
+
+            if ((method === 'GET' && !allowsGet) || (method === 'POST' && !allowsPost) || (method !== 'GET' && method !== 'POST')) {
+              sendJson(res, 405, { error: 'Method Not Allowed' });
+              return;
+            }
+            if (!isLocalhostHost(req.headers.host)) {
+              sendJson(res, 403, { error: 'Localhost request required' });
+              return;
+            }
+            if (method === 'POST') {
+              if (action === 'scan' && req.headers['x-ag-action'] !== 'scan') {
+                sendJson(res, 403, { error: 'Confirmed X-AG-Action: scan header required' });
+                return;
+              }
+              if (action === 'backups' && req.headers['x-ag-action'] !== 'backup') {
+                sendJson(res, 403, { error: 'Confirmed X-AG-Action: backup header required' });
+                return;
+              }
+              if (
+                action === 'rollback' &&
+                (req.headers['x-ag-action'] !== 'rollback' ||
+                  req.headers['x-ag-confirm'] !== 'rollback')
+              ) {
+                sendJson(res, 403, {
+                  error: 'Confirmed X-AG-Action: rollback and X-AG-Confirm: rollback headers required',
+                });
+                return;
+              }
+              if (action === 'reconcile' && req.headers['x-ag-action'] !== 'reconcile') {
+                sendJson(res, 403, { error: 'Confirmed X-AG-Action: reconcile header required' });
+                return;
+              }
+            }
+
+            const projectDir = resolveSafeProjectDir(projectsRoot, rawProjectId);
+            if (!projectDir) {
+              sendJson(res, 400, { error: 'Invalid project ID' });
+              return;
+            }
+
+            const projectId = decodeURIComponent(rawProjectId);
             if (action === 'registries') {
-              const bundle = await loadProjectBundle(projectDir, projectId);
+              const bundle = await loadProjectBundleFromDir(projectDir, projectId);
               if (!bundle) {
                 sendJson(res, 404, { error: 'Project not found' });
                 return;
@@ -381,7 +509,80 @@ export function piBridgePlugin(options: PiBridgePluginOptions = {}): Plugin {
               return;
             }
 
-            const report = await runIncrementalScan(piRoot, projectId, activeScans, scriptConfig);
+            if (action === 'scan') {
+              const report = await runIncrementalScan(
+                piRoot,
+                projectId,
+                activeMutations,
+                scriptConfig
+              );
+              sendJson(res, 200, report);
+              return;
+            }
+
+            if (action === 'backups') {
+              if (method === 'GET') {
+                const backups = await listProjectBackups(piRoot, projectId);
+                sendJson(res, 200, { backups });
+                return;
+              }
+              const body = await readOptionalJsonBody(req);
+              if (body.label !== undefined && typeof body.label !== 'string') {
+                sendJson(res, 400, { error: 'Invalid backup label' });
+                return;
+              }
+              const result = await createProjectBackup(
+                piRoot,
+                projectId,
+                body.label,
+                activeMutations,
+                scriptConfig
+              );
+              sendJson(res, 200, result);
+              return;
+            }
+
+            if (action === 'rollback') {
+              const body = await readOptionalJsonBody(req);
+              if (typeof body.backupId !== 'string' || !body.backupId.trim()) {
+                sendJson(res, 400, { error: 'backupId is required' });
+                return;
+              }
+              const backupId = validateBackupId(body.backupId);
+              const backupDir = resolveSafeBackupDir(piRoot, projectId, backupId);
+              if (!(await isDirectory(backupDir))) {
+                sendJson(res, 404, { error: 'Backup snapshot not found' });
+                return;
+              }
+              const result = await runProjectRollback(
+                piRoot,
+                projectId,
+                backupId,
+                activeMutations,
+                scriptConfig
+              );
+              sendJson(res, 200, result);
+              return;
+            }
+
+            if (method === 'GET') {
+              const report = await runReconcileDryRun(piRoot, projectId, scriptConfig);
+              sendJson(res, 200, report);
+              return;
+            }
+
+            const body = await readOptionalJsonBody(req);
+            if (body.pruneMissing !== undefined && typeof body.pruneMissing !== 'boolean') {
+              sendJson(res, 400, { error: 'Invalid pruneMissing flag' });
+              return;
+            }
+            const report = await runReconcileApply(
+              piRoot,
+              projectId,
+              Boolean(body.pruneMissing),
+              activeMutations,
+              scriptConfig
+            );
             sendJson(res, 200, report);
             return;
           }
