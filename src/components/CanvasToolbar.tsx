@@ -88,7 +88,7 @@ const SEARCH_BAR_STYLE: CSSProperties = {
 
 const KBD_HINT_STYLE: CSSProperties = {
   fontFamily: 'var(--font-mono)',
-  fontSize: '10.5px',
+  fontSize: '11px',
   color: 'var(--text-secondary)',
   backgroundColor: 'var(--bg-card)',
   border: '1px solid var(--border-subtle)',
@@ -482,7 +482,7 @@ export function CanvasToolbar({
                       <span
                         style={{
                           fontFamily: 'var(--font-mono)',
-                          fontSize: '10.5px',
+                          fontSize: '11px',
                           color: 'var(--text-secondary)',
                           backgroundColor: 'var(--bg-card)',
                           border: '1px solid var(--border-subtle)',

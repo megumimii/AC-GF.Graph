@@ -167,7 +167,7 @@
 
 .ag-status-badge-mono {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0;
 }
 
@@ -217,7 +217,7 @@
 
 .ag-diag-status {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   text-transform: uppercase;
 }
 
@@ -1013,7 +1013,7 @@
 
 .ag-kbd-inline {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--text-primary);
   background-color: var(--bg-card);
   border: 1px solid var(--border-subtle);
@@ -1180,7 +1180,7 @@
 }
 
 .ag-inspector-stat dt {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -1294,7 +1294,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1439,7 +1439,7 @@
 
 .ag-rel-chip-kind {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   color: #8a90a2;
   flex-shrink: 0;
 }
@@ -1698,7 +1698,7 @@
 }
 
 .ag-lens-metric dt {
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: #8a90a2;
@@ -1791,7 +1791,7 @@
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-rail);
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 500;
   cursor: pointer;
   flex-shrink: 0;
@@ -1902,7 +1902,7 @@
 }
 
 .ag-lens-tab-count {
-  font-size: 10.5px;
+  font-size: 11px;
   color: #8a90a2;
 }
 
@@ -2295,7 +2295,7 @@
 .ag-topbar-snapshot-exit {
   height: 20px;
   padding: 0 6px;
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 /* NodeInspector Agent Quick Actions */
@@ -2548,7 +2548,7 @@ textarea::placeholder {
 }
 
 .ag-diff-stat dt {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -2739,7 +2739,7 @@ textarea::placeholder {
 
 .ag-reconcile-metric dt {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   color: #8a90a2;
 }
 
