@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { MultiDirectedGraph } from 'graphology';
 import { CATEGORY_HEX, DEFAULT_EDGE_COLOR } from '../graphLayout';
 import {
   DARK_LABEL_COLOR,
@@ -6,6 +7,7 @@ import {
   DARK_SIGMA_STYLES,
   reduceEdgeAttributes,
   reduceNodeAttributes,
+  resolveCameraNodeTarget,
   type GraphVisualState,
 } from '../sigmaRenderers';
 
@@ -293,5 +295,58 @@ describe('reduceNodeAttributes & reduceEdgeAttributes', () => {
 
     expect(nodeInput).toEqual(nodeCopy);
     expect(edgeInput).toEqual(edgeCopy);
+  });
+});
+
+describe('resolveCameraNodeTarget', () => {
+  it('projects raw Graphology coordinates via toFramed into [0, 1] camera coordinates', () => {
+    const graph = new MultiDirectedGraph<{ x: number; y: number }>();
+    graph.addNode('CanvasToolbar', { x: -160, y: 180 });
+    graph.addNode('GraphCanvas', { x: 160, y: -180 });
+
+    const toFramed = ({ x, y }: { x: number; y: number }) => ({
+      x: 0.5 + x / 360,
+      y: 0.5 + y / 360,
+    });
+
+    const target = resolveCameraNodeTarget(graph, toFramed, 'CanvasToolbar');
+    expect(target).not.toBeNull();
+    expect(target!.x).toBeCloseTo(0.5 - 160 / 360, 6);
+    expect(target!.y).toBeCloseTo(1.0, 6);
+    expect(target!.x).toBeGreaterThanOrEqual(0);
+    expect(target!.x).toBeLessThanOrEqual(1);
+    expect(target!.y).toBeGreaterThanOrEqual(0);
+    expect(target!.y).toBeLessThanOrEqual(1);
+  });
+
+  it('returns null when nodeId is missing/blank or coordinates become non-finite', () => {
+    const graph = new MultiDirectedGraph<{ x: number; y: number }>();
+    graph.addNode('App', { x: 40, y: -80 });
+    graph.addNode('BrokenRaw', { x: Number.NaN, y: 10 });
+
+    const toFramedSpy = vi.fn(({ x, y }: { x: number; y: number }) => ({
+      x: x / 100,
+      y: y / 100,
+    }));
+
+    expect(resolveCameraNodeTarget(graph, toFramedSpy, 'MissingNode')).toBeNull();
+    expect(resolveCameraNodeTarget(graph, toFramedSpy, '')).toBeNull();
+    expect(resolveCameraNodeTarget(graph, toFramedSpy, 'BrokenRaw')).toBeNull();
+    expect(toFramedSpy).not.toHaveBeenCalled();
+
+    expect(
+      resolveCameraNodeTarget(
+        graph,
+        () => ({ x: Number.NaN, y: 0.5 }),
+        'App'
+      )
+    ).toBeNull();
+    expect(
+      resolveCameraNodeTarget(
+        graph,
+        () => ({ x: 0.5, y: Number.POSITIVE_INFINITY }),
+        'App'
+      )
+    ).toBeNull();
   });
 });
