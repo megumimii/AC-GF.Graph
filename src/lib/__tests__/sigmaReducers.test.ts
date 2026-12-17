@@ -296,6 +296,207 @@ describe('reduceNodeAttributes & reduceEdgeAttributes', () => {
     expect(nodeInput).toEqual(nodeCopy);
     expect(edgeInput).toEqual(edgeCopy);
   });
+
+  it('preserves multi-hop Blast Radius overlay highlights even when selectedNodeId and 1-hop activeNeighbors are set', () => {
+    const hop2NodeColor = '#b45309';
+    const hop2EdgeColor = '#5b4699';
+    const overlay = {
+      nodeColorOverrides: new Map<string, string>([
+        ['Navbar', '#8b5cf6'],
+        ['HomePage', '#f59e0b'],
+        ['AppRouter', hop2NodeColor],
+      ]),
+      highlightedNodeIds: new Set<string>(['Navbar', 'HomePage', 'AppRouter']),
+      highlightedEdgeIds: new Set<string>(['e_hop1', 'e_hop2']),
+      edgeColorOverrides: new Map<string, string>([
+        ['e_hop1', '#8b5cf6'],
+        ['e_hop2', hop2EdgeColor],
+      ]),
+      dimUnmatched: true,
+    };
+
+    const state = createBaseVisualState({
+      selectedNodeId: 'Navbar',
+      activeNeighbors: new Set(['Navbar', 'HomePage']),
+      lensOverlay: overlay,
+    });
+
+    const rootNode = reduceNodeAttributes(
+      'Navbar',
+      { category: 'components', color: CATEGORY_HEX.components, label: 'Navbar' },
+      state
+    );
+    expect(rootNode).toMatchObject({
+      visibility: 'visible',
+      shape: 'circle',
+      color: '#8b5cf6',
+      highlighted: true,
+      zIndex: 2,
+    });
+
+    const hop2Input = {
+      category: 'pages' as const,
+      color: CATEGORY_HEX.pages,
+      label: 'AppRouter',
+    };
+    const hop2Snapshot = { ...hop2Input };
+    const hop2Node = reduceNodeAttributes('AppRouter', hop2Input, state);
+    expect(hop2Node).toMatchObject({
+      visibility: 'visible',
+      shape: 'circle',
+      color: hop2NodeColor,
+      labelVisibility: 'auto',
+      zIndex: 1,
+    });
+    expect(hop2Input).toEqual(hop2Snapshot);
+
+    const unmatchedNode = reduceNodeAttributes(
+      'UnrelatedAsset',
+      { category: 'assets', color: CATEGORY_HEX.assets, label: 'logo.svg' },
+      state
+    );
+    expect(unmatchedNode).toMatchObject({
+      visibility: 'visible',
+      shape: 'circle',
+      color: '#222630',
+      label: '',
+      labelVisibility: 'hidden',
+      zIndex: 0,
+    });
+
+    const hop2EdgeInput = { color: DEFAULT_EDGE_COLOR, size: 1.2 };
+    const hop2EdgeSnapshot = { ...hop2EdgeInput };
+    const hop2Edge = reduceEdgeAttributes(
+      'e_hop2',
+      hop2EdgeInput,
+      'AppRouter',
+      'HomePage',
+      'pages',
+      'pages',
+      state
+    );
+    expect(hop2Edge).toMatchObject({
+      visibility: 'visible',
+      color: hop2EdgeColor,
+      size: 1.8,
+      depth: 'topEdges',
+      zIndex: 2,
+    });
+    expect(hop2EdgeInput).toEqual(hop2EdgeSnapshot);
+
+    const unmatchedEdge = reduceEdgeAttributes(
+      'e_other',
+      { color: DEFAULT_EDGE_COLOR, size: 1.2 },
+      'Footer',
+      'UnrelatedAsset',
+      'components',
+      'assets',
+      state
+    );
+    expect(unmatchedEdge).toMatchObject({
+      visibility: 'visible',
+      color: '#181b22',
+      size: 0.7,
+      depth: 'edges',
+      zIndex: 0,
+    });
+  });
+
+  it('applies Health lens semantic fills with circular shape and retains problem fill when selected or hovered', () => {
+    const state = createBaseVisualState({
+      selectedNodeId: 'MissingWidget',
+      hoveredNodeId: 'StaleHook',
+      activeNeighbors: new Set(['MissingWidget', 'StaleHook']),
+      lensOverlay: {
+        nodeColorOverrides: new Map<string, string>([
+          ['MissingWidget', '#ef4444'],
+          ['StaleHook', '#f59e0b'],
+          ['OrphanUtil', '#64748b'],
+          ['ValidPage', '#22c55e'],
+        ]),
+        dimUnmatched: false,
+      },
+    });
+
+    const selectedProblem = reduceNodeAttributes(
+      'MissingWidget',
+      { category: 'components', color: CATEGORY_HEX.components, label: 'MissingWidget' },
+      state
+    );
+    expect(selectedProblem).toMatchObject({
+      visibility: 'visible',
+      shape: 'circle',
+      color: '#ef4444',
+      highlighted: true,
+      backdropBorderColor: '#8b5cf6',
+      zIndex: 2,
+    });
+
+    const hoveredStale = reduceNodeAttributes(
+      'StaleHook',
+      { category: 'functionalities', color: CATEGORY_HEX.functionalities, label: 'StaleHook' },
+      state
+    );
+    expect(hoveredStale).toMatchObject({
+      visibility: 'visible',
+      shape: 'circle',
+      color: '#f59e0b',
+      highlighted: true,
+      backdropBorderColor: '#8b5cf6',
+      zIndex: 2,
+    });
+
+    const orphanNode = reduceNodeAttributes(
+      'OrphanUtil',
+      { category: 'functionalities', color: CATEGORY_HEX.functionalities, label: 'OrphanUtil' },
+      state
+    );
+    expect(orphanNode).toMatchObject({
+      visibility: 'visible',
+      shape: 'circle',
+      color: '#64748b',
+      labelVisibility: 'auto',
+      zIndex: 0,
+    });
+
+    const validNode = reduceNodeAttributes(
+      'ValidPage',
+      { category: 'pages', color: CATEGORY_HEX.pages, label: 'ValidPage' },
+      state
+    );
+    expect(validNode).toMatchObject({
+      visibility: 'visible',
+      shape: 'circle',
+      color: '#22c55e',
+      labelVisibility: 'auto',
+      zIndex: 0,
+    });
+
+    // Edge incident to selected problem node still highlights via fall-through when dimUnmatched is false
+    const incidentEdge = reduceEdgeAttributes(
+      'e_problem',
+      { color: DEFAULT_EDGE_COLOR, size: 1.2 },
+      'ValidPage',
+      'MissingWidget',
+      'pages',
+      'components',
+      state
+    );
+    expect(incidentEdge).toMatchObject({
+      visibility: 'visible',
+      color: '#8b5cf6',
+      size: 2,
+      zIndex: 2,
+    });
+
+    // Hidden category and Focus Mode still outrank lensOverlay
+    const hiddenWithOverlay = reduceNodeAttributes(
+      'MissingWidget',
+      { category: 'components', color: CATEGORY_HEX.components, label: 'MissingWidget' },
+      { ...state, hiddenCategories: new Set(['components']) }
+    );
+    expect(hiddenWithOverlay.visibility).toBe('hidden');
+  });
 });
 
 describe('resolveCameraNodeTarget', () => {

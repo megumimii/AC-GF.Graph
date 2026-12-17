@@ -6,6 +6,7 @@ import type {
 } from 'sigma/types';
 import type { SigmaEdgeAttributes, SigmaNodeAttributes } from './graphLayout';
 import type { NodeCategory } from '../types/registry';
+import type { GraphLensOverlay } from '../types/telemetry';
 
 export interface GraphVisualState {
   hiddenCategories: ReadonlySet<NodeCategory>;
@@ -14,6 +15,7 @@ export interface GraphVisualState {
   activeNeighbors: ReadonlySet<string> | null;
   focusNodeIds: ReadonlySet<string> | null;
   focusEdgeIds: ReadonlySet<string> | null;
+  lensOverlay?: GraphLensOverlay | null;
 }
 
 export interface NodeReducerInput {
@@ -111,11 +113,13 @@ export function reduceNodeAttributes(
     };
   }
 
+  const overlayColor = state.lensOverlay?.nodeColorOverrides?.get(nodeId);
+
   if (nodeId === state.selectedNodeId) {
     return {
       visibility: 'visible',
       shape: 'circle',
-      color: ACCENT_PURPLE,
+      color: overlayColor ?? ACCENT_PURPLE,
       highlighted: true,
       labelColor: TEXT_OFF_WHITE,
       labelVisibility: 'visible',
@@ -133,7 +137,7 @@ export function reduceNodeAttributes(
     return {
       visibility: 'visible',
       shape: 'circle',
-      color: data.color,
+      color: overlayColor ?? data.color,
       highlighted: true,
       labelColor: TEXT_OFF_WHITE,
       labelVisibility: 'visible',
@@ -144,6 +148,37 @@ export function reduceNodeAttributes(
       depth: 'topNodes',
       labelDepth: 'topNodes',
       zIndex: 2,
+    };
+  }
+
+  if (state.lensOverlay) {
+    const isHighlighted = state.lensOverlay.highlightedNodeIds?.has(nodeId) ?? false;
+    if (state.lensOverlay.dimUnmatched && !isHighlighted) {
+      return {
+        visibility: 'visible',
+        shape: 'circle',
+        color: DIMMED_NODE,
+        label: '',
+        labelVisibility: 'hidden',
+        backdropVisibility: 'hidden',
+        highlighted: false,
+        depth: 'nodes',
+        labelDepth: 'nodes',
+        zIndex: 0,
+      };
+    }
+
+    return {
+      visibility: 'visible',
+      shape: 'circle',
+      color: overlayColor ?? data.color,
+      labelColor: TEXT_OFF_WHITE,
+      labelVisibility: 'auto',
+      backdropVisibility: 'hidden',
+      highlighted: false,
+      depth: isHighlighted ? 'topNodes' : 'nodes',
+      labelDepth: isHighlighted ? 'topNodes' : 'nodes',
+      zIndex: isHighlighted ? 1 : 0,
     };
   }
 
@@ -213,6 +248,29 @@ export function reduceEdgeAttributes(
     return {
       visibility: 'hidden',
     };
+  }
+
+  if (state.lensOverlay) {
+    const hasEdgeOverride = state.lensOverlay.edgeColorOverrides?.has(edgeId) ?? false;
+    const isHighlightedEdge = state.lensOverlay.highlightedEdgeIds?.has(edgeId) ?? false;
+    if (hasEdgeOverride || isHighlightedEdge) {
+      return {
+        visibility: 'visible',
+        color: state.lensOverlay.edgeColorOverrides?.get(edgeId) ?? ACCENT_PURPLE,
+        size: 1.8,
+        depth: 'topEdges',
+        zIndex: 2,
+      };
+    }
+    if (state.lensOverlay.dimUnmatched) {
+      return {
+        visibility: 'visible',
+        color: DIMMED_EDGE,
+        size: 0.7,
+        depth: 'edges',
+        zIndex: 0,
+      };
+    }
   }
 
   const touchesSelected =
