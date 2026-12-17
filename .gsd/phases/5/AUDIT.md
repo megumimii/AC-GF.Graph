@@ -62,3 +62,18 @@ Captured metrics (`mode: RECONCILE_DRY_RUN`):
 - `src/components/GraphCanvas.tsx` (L439, L466): fallback/empty overlay boxes use inline `borderRadius: '10px'` / `'8px'` instead of `--radius-md` (`3px`).
 - `src/components/CanvasToolbar.tsx`: uses inline `CSSProperties` objects rather than `workbench.css` classes (focus-visible is handled via `.ag-canvas-wrap button:focus-visible` in `workbench.css`).
 - `ProjectIntelligence` header/hash reconciliation (`33` missing `@type:`/`@description:` headers and `3` `changed_records`) — handled in Plan 5.3.
+
+---
+
+## 5. Plan 5.4 Gap-Closure Live `impeccable detect` Verification (`2026-12-17`)
+- **WCAG AA Contrast Fixes (`src/styles/workbench.css`, `src/components/CanvasToolbar.tsx`)**:
+  - Added global `input::placeholder, textarea::placeholder { color: var(--text-secondary); opacity: 1; }` (`#9499a8`, `5.93:1`–`6.36:1` across `#14161b`/`#1a1d24`) replacing browser-default `#757575` (`3.9:1`) placeholders in `CanvasToolbar`, `CssCascadePanel`, `BackupRollbackView`, and `PortabilityView`.
+  - Replaced all 24 non-disabled readable `var(--text-muted)` (`#636878`, `3.04:1–3.57:1`) selectors in `src/styles/workbench.css` with `var(--text-secondary)` (`.ag-select-label`) or `#8a90a2` (`4.75:1`–`6.22:1` across `#090a0c`–`#222630`, `>= 4.54:1` on `--accent-purple-dim`).
+  - Updated `CanvasToolbar.tsx` `KBD_HINT_STYLE`, search icon, clear `×` button, empty dropdown note, search result subtitle, and layer chips/counts to `var(--text-secondary)` / `#8a90a2` (with line-through hidden-layer treatment instead of contrast-degrading `opacity: 0.5`) while keeping disabled `1-hop`/`2-hop` controls distinct.
+  - Deviation Rule 1 fix: raised sub-`11px` functional text (`10px`/`10.5px`) in `NodeInspector`, `LensBar`, `BackupRollbackView`, and `CanvasToolbar` (`ag-inspector-stat dt`, `ag-inspector-group-label`, `ag-rel-chip-kind`, `ag-lens-metric dt`, `ag-lens-pivot-btn`, `ag-lens-tab-count`, `ag-diff-stat dt`, `ag-reconcile-metric dt`, `ag-status-badge-mono`, `ag-diag-status`, `ag-kbd-inline`, `ag-topbar-snapshot-exit`, `KBD_HINT_STYLE`, category tag) to `11px` to satisfy `craft-floor.md` & `impeccable` `undersized-ui-text` checks.
+- **Live `impeccable.cmd detect` Results (`http://127.0.0.1:5193`, `--no-advisory`)**:
+  - `impeccable.cmd detect --json --viewport 1440x900 http://127.0.0.1:5193 --no-advisory` → **exit 0** (`[]`, `0` primary anti-patterns)
+  - `impeccable.cmd detect --json --viewport 1024x768 http://127.0.0.1:5193 --no-advisory` → **exit 0** (`[]`, `0` primary anti-patterns)
+  - Multi-view CDP scans (`impeccable.cmd detect --cdp 9229 --json --no-advisory`) across `Graph`, `Graph + NodeInspector + TelemetryDrawer`, `Blast Radius` lens, `CSS Cascade` lens, `Overview`, `Backups`, `Portability`, and `Graph 1024×768` → **all 8 views exited `0` with `[]` (`0` primary findings)**.
+- **Suites & Registry Sync**:
+  - `npm run typecheck` (`0`), `npm test` (`17/17` files, `83/83` tests), `npm run build` (`63` modules), `python -m unittest` (`12/12`), `project_scanner.py AG-CF.Graph --reconcile --apply --prune-missing` (`MODIFIED_SYNCED: 2`, `VALIDATION: PASSED`), `registry_validator.py AG-CF.Graph` (`ERRORS: 0`).
