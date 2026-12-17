@@ -34,6 +34,7 @@ import {
   type GraphVisualState,
 } from '../lib/sigmaRenderers';
 import type { NodeCategory, NormalizedGraph } from '../types/registry';
+import type { GraphLensOverlay } from '../types/telemetry';
 
 export interface GraphCanvasHandle {
   zoomIn: () => void;
@@ -48,6 +49,7 @@ export interface GraphCanvasProps {
   hiddenCategories: ReadonlySet<NodeCategory>;
   selectedNodeId: string | null;
   focusDepth: null | 1 | 2;
+  lensOverlay?: GraphLensOverlay | null;
   onSelectNode: (nodeId: string | null) => void;
   onToggleFocusNode: (nodeId: string) => void;
 }
@@ -107,6 +109,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
       hiddenCategories,
       selectedNodeId,
       focusDepth,
+      lensOverlay = null,
       onSelectNode,
       onToggleFocusNode,
     },
@@ -174,8 +177,16 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
         activeNeighbors,
         focusNodeIds: focusNeighborhood ? focusNeighborhood.nodeIds : null,
         focusEdgeIds: focusNeighborhood ? focusNeighborhood.edgeIds : null,
+        lensOverlay: lensOverlay ?? null,
       }),
-      [hiddenCategories, selectedNodeId, hoveredNodeId, activeNeighbors, focusNeighborhood]
+      [
+        hiddenCategories,
+        selectedNodeId,
+        hoveredNodeId,
+        activeNeighbors,
+        focusNeighborhood,
+        lensOverlay,
+      ]
     );
 
     const visualStateRef = useRef<GraphVisualState>(visualState);
@@ -284,6 +295,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
       const nextGraph = buildGraphologyGraph(normalizedGraph, layoutMode);
       const projectChanged = mounted.projectId !== normalizedGraph.projectInfo.id;
       const layoutChanged = mounted.layoutMode !== layoutMode;
+      const prevCamera =
+        !projectChanged && !layoutChanged ? renderer.getCamera().getState() : null;
 
       mountedSignatureRef.current = {
         graph: normalizedGraph,
@@ -298,6 +311,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
         void renderer
           .getCamera()
           .animate({ x: 0.5, y: 0.5, ratio: 1, angle: 0 }, { duration: 220 });
+      } else if (prevCamera) {
+        renderer.getCamera().setState(prevCamera);
       }
     }, [normalizedGraph, layoutMode]);
 
