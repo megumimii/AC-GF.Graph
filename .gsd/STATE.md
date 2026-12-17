@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17T22:39:00+08:00
+updated: 2026-12-17T23:12:00+08:00
 ---
 
 # Project State
@@ -8,16 +8,16 @@ updated: 2026-12-17T22:39:00+08:00
 
 **Milestone:** v1.0 — AG-CF.Graph Companion App
 **Phase:** 5 - UI Craft Audit (`anti-ui-slop` / `impeccable`), Scale Verification & Release Polish
-**Status:** Ready for execution
-**Plan:** 3 plans created across 2 waves (`1-PLAN.md`–`3-PLAN.md`)
+**Status:** Gaps Found (8/9 must-haves PASS — see `.gsd/phases/5/VERIFICATION.md`)
+**Plan:** `1-PLAN.md`–`3-PLAN.md` complete; gap-closure `4-PLAN.md` ready
 
 ## Last Action
 
-Completed `/plan 5`: audited CSS craft baseline (`src/styles/workbench.css`), file-size Ponytail targets (`src/App.tsx`), scale stress coverage, Windows launcher/shutdown lifecycle, and missing `README.md` in `.gsd/phases/5/RESEARCH.md`, and created 3 atomic execution plans across 2 waves (`5.1` + `5.2` in Wave 1 → `5.3` in Wave 2).
+Executed Phase 5 Waves 1–2 (`5.1`, `5.2`, `5.3`) and ran independent `gsd-verifier`: `8/9` must-haves passed, with 1 WCAG AA `[low-contrast]` gap flagged by live `impeccable detect` (`3.0:1–3.9:1 < 4.5:1` on `--text-muted` selectors in `src/styles/workbench.css`). Gap-closure plan `.gsd/phases/5/4-PLAN.md` created.
 
 ## Next Steps
 
-1. `/execute 5` — run all 3 Phase 5 plans (`5.1` + `5.2` in wave 1 → `5.3` in wave 2).
+1. `/execute 5 --gaps-only` — execute `.gsd/phases/5/4-PLAN.md` to fix WCAG AA contrast findings and re-verify Phase 5.
 
 ## Active Decisions
 
@@ -41,8 +41,8 @@ None.
 
 ## Concerns
 
-None.
+- Live `impeccable detect` flagged WCAG AA `[low-contrast]` violations (`3.0:1–3.9:1 < 4.5:1`) on `--text-muted` selectors — addressed by `.gsd/phases/5/4-PLAN.md`.
 
 ## Session Context
 
-Phases 1 (`8/8`), 2 (`9/9`), 3 (`16/16`), and 4 (`16/16`) are complete and verified. Phase 5 is planned (`1-PLAN.md`–`3-PLAN.md` across 2 waves) and ready for `/execute 5`.
+Phases 1–4 complete and verified. Phase 5 executed `3/3` plans (`8/9` must-haves PASS); run `/execute 5 --gaps-only` to close the single WCAG AA contrast gap and finish Milestone v1.0.
