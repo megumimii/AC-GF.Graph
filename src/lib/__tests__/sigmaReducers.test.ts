@@ -2,12 +2,15 @@ import { describe, expect, it, vi } from 'vitest';
 import { MultiDirectedGraph } from 'graphology';
 import { CATEGORY_HEX, DEFAULT_EDGE_COLOR } from '../graphLayout';
 import {
+  createAnimatedDashedEdgeLayer,
   DARK_LABEL_COLOR,
   DARK_SIGMA_SETTINGS,
   DARK_SIGMA_STYLES,
   reduceEdgeAttributes,
   reduceNodeAttributes,
   resolveCameraNodeTarget,
+  SELECTED_EDGE_GAP_SIZE,
+  SELECTED_EDGE_DASH_SIZE,
   type GraphVisualState,
 } from '../sigmaRenderers';
 
@@ -151,6 +154,24 @@ describe('reduceNodeAttributes & reduceEdgeAttributes', () => {
       color: '#8b5cf6',
       size: 2,
       zIndex: 2,
+      dashed: 1,
+    });
+
+    const outgoingEdge = reduceEdgeAttributes(
+      'e_out',
+      { color: DEFAULT_EDGE_COLOR, size: 1.2 },
+      'Navbar',
+      'AuthService',
+      'components',
+      'functionalities',
+      state
+    );
+    expect(outgoingEdge).toMatchObject({
+      visibility: 'visible',
+      color: '#8b5cf6',
+      size: 2,
+      zIndex: 2,
+      dashed: 1,
     });
 
     const dimmedEdge = reduceEdgeAttributes(
@@ -167,6 +188,7 @@ describe('reduceNodeAttributes & reduceEdgeAttributes', () => {
       color: '#181b22',
       size: 0.7,
       zIndex: 0,
+      dashed: 0,
     });
   });
 
@@ -549,5 +571,52 @@ describe('resolveCameraNodeTarget', () => {
         'App'
       )
     ).toBeNull();
+  });
+});
+
+describe('createAnimatedDashedEdgeLayer', () => {
+  it('syncs u_dashOffset in beforeRender and keeps hover-only edges solid', () => {
+    let offset = 4.5;
+    const layer = createAnimatedDashedEdgeLayer(() => offset);
+
+    expect(layer.name).toBe('animated_dash');
+    expect(layer.attributes).toEqual([
+      expect.objectContaining({
+        name: 'a_dashed',
+        size: 1,
+        source: 'dashed',
+        defaultValue: 0,
+      }),
+    ]);
+
+    const dashSizeUniform = layer.uniforms.find((u) => u.name === 'u_dashSize');
+    const gapSizeUniform = layer.uniforms.find((u) => u.name === 'u_gapSize');
+    const dashOffsetUniform = layer.uniforms.find((u) => u.name === 'u_dashOffset');
+    expect(dashSizeUniform?.value).toBe(SELECTED_EDGE_DASH_SIZE);
+    expect(gapSizeUniform?.value).toBe(SELECTED_EDGE_GAP_SIZE);
+    expect(dashOffsetUniform?.value).toBe(0);
+
+    const hooks = layer.lifecycle?.({} as never);
+    hooks?.beforeRender?.();
+    expect(dashOffsetUniform?.value).toBe(4.5);
+
+    offset = 11.25;
+    hooks?.beforeRender?.();
+    expect(dashOffsetUniform?.value).toBe(11.25);
+
+    // Hover-only (no selectedNodeId) keeps edges solid (dashed: 0)
+    const hoverOnlyEdge = reduceEdgeAttributes(
+      'e_hover',
+      { color: DEFAULT_EDGE_COLOR, size: 1.2 },
+      'HomePage',
+      'Navbar',
+      'pages',
+      'components',
+      createBaseVisualState({
+        hoveredNodeId: 'Navbar',
+        activeNeighbors: new Set(['Navbar', 'HomePage']),
+      })
+    );
+    expect(hoverOnlyEdge.dashed).toBe(0);
   });
 });

@@ -1,3 +1,4 @@
+import type { EdgeLayer } from 'sigma/rendering';
 import type { Settings } from 'sigma/settings';
 import type {
   EdgeDisplayData,
@@ -28,6 +29,17 @@ export interface EdgeReducerInput {
   color: string;
   size: number;
 }
+
+export type ReducedEdgeDisplayData = Partial<EdgeDisplayData> & {
+  dashed?: number;
+};
+
+const GL_FLOAT = 0x1406;
+export const SELECTED_EDGE_DASH_SIZE = 8;
+export const SELECTED_EDGE_GAP_SIZE = 5;
+export const SELECTED_EDGE_DASH_CYCLE =
+  SELECTED_EDGE_DASH_SIZE + SELECTED_EDGE_GAP_SIZE;
+export const SELECTED_EDGE_DASH_SPEED_PX_PER_SEC = 28;
 
 const ACCENT_PURPLE = '#8b5cf6';
 const DARK_PANEL = '#14161b';
@@ -228,6 +240,71 @@ export function reduceNodeAttributes(
 }
 
 /**
+ * Custom Sigma v4 edge layer that renders normal edges solid and animates
+ * directional marching dashes along edges marked with `dashed: 1`.
+ */
+export function createAnimatedDashedEdgeLayer(
+  getDashOffset: () => number
+): EdgeLayer {
+  const dashOffsetUniform = {
+    name: 'u_dashOffset',
+    type: 'float' as const,
+    value: 0,
+  };
+
+  return {
+    name: 'animated_dash',
+    glsl: /* glsl */ `
+vec4 layer_animated_dash(EdgeContext ctx) {
+  vec4 baseColor = v_color;
+  if (v_dashed < 0.5) {
+    return baseColor;
+  }
+  // Keep arrowhead extremity solid for crisp directional readability
+  if (v_zone > 1.5) {
+    return baseColor;
+  }
+
+  float pixelToWorld = u_correctionRatio / u_sizeRatio;
+  float dashSize = u_dashSize * pixelToWorld;
+  float gapSize = u_gapSize * pixelToWorld;
+  float patternLength = dashSize + gapSize;
+  if (patternLength <= 0.0) {
+    return baseColor;
+  }
+
+  float dashOffset = u_dashOffset * pixelToWorld;
+  float posInPattern = mod(ctx.distanceFromSource - dashOffset, patternLength);
+  float longFromCenter =
+    mod(posInPattern - dashSize * 0.5 + patternLength * 0.5, patternLength) - patternLength * 0.5;
+  float sdf = dashSize * 0.5 - abs(longFromCenter);
+  float dashAlpha = smoothstep(-ctx.aaWidth, ctx.aaWidth, sdf);
+  return vec4(baseColor.rgb, baseColor.a * dashAlpha);
+}
+`,
+    uniforms: [
+      { name: 'u_dashSize', type: 'float', value: SELECTED_EDGE_DASH_SIZE },
+      { name: 'u_gapSize', type: 'float', value: SELECTED_EDGE_GAP_SIZE },
+      dashOffsetUniform,
+    ],
+    attributes: [
+      {
+        name: 'a_dashed',
+        size: 1,
+        type: GL_FLOAT,
+        source: 'dashed',
+        defaultValue: 0,
+      },
+    ],
+    lifecycle: () => ({
+      beforeRender: () => {
+        dashOffsetUniform.value = getDashOffset();
+      },
+    }),
+  };
+}
+
+/**
  * Pure Sigma v4 edge reducer hiding edges on hidden categories or outside Focus Mode
  * and highlighting active incident connections in restrained purple.
  */
@@ -239,7 +316,7 @@ export function reduceEdgeAttributes(
   sourceCategory: NodeCategory,
   targetCategory: NodeCategory,
   state: GraphVisualState
-): Partial<EdgeDisplayData> {
+): ReducedEdgeDisplayData {
   if (
     state.hiddenCategories.has(sourceCategory) ||
     state.hiddenCategories.has(targetCategory) ||
@@ -247,8 +324,13 @@ export function reduceEdgeAttributes(
   ) {
     return {
       visibility: 'hidden',
+      dashed: 0,
     };
   }
+
+  const touchesSelected =
+    state.selectedNodeId !== null &&
+    (source === state.selectedNodeId || target === state.selectedNodeId);
 
   if (state.lensOverlay) {
     const hasEdgeOverride = state.lensOverlay.edgeColorOverrides?.has(edgeId) ?? false;
@@ -260,6 +342,7 @@ export function reduceEdgeAttributes(
         size: 1.8,
         depth: 'topEdges',
         zIndex: 2,
+        dashed: touchesSelected ? 1 : 0,
       };
     }
     if (state.lensOverlay.dimUnmatched) {
@@ -269,13 +352,11 @@ export function reduceEdgeAttributes(
         size: 0.7,
         depth: 'edges',
         zIndex: 0,
+        dashed: 0,
       };
     }
   }
 
-  const touchesSelected =
-    state.selectedNodeId !== null &&
-    (source === state.selectedNodeId || target === state.selectedNodeId);
   const touchesHovered =
     state.hoveredNodeId !== null &&
     (source === state.hoveredNodeId || target === state.hoveredNodeId);
@@ -287,6 +368,7 @@ export function reduceEdgeAttributes(
       size: 2,
       depth: 'topEdges',
       zIndex: 2,
+      dashed: touchesSelected ? 1 : 0,
     };
   }
 
@@ -298,6 +380,7 @@ export function reduceEdgeAttributes(
       size: 0.7,
       depth: 'edges',
       zIndex: 0,
+      dashed: 0,
     };
   }
 
@@ -307,6 +390,7 @@ export function reduceEdgeAttributes(
     size: data.size,
     depth: 'edges',
     zIndex: 0,
+    dashed: 0,
   };
 }
 

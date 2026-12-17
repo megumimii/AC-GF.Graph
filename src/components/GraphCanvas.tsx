@@ -10,7 +10,6 @@ import Sigma from 'sigma';
 import {
   extremityArrow,
   layerFill,
-  layerPlain,
   pathLine,
   pathLoop,
   sdfCircle,
@@ -24,6 +23,7 @@ import {
 } from '../lib/graphLayout';
 import { computeNeighborhood } from '../lib/graphQuery';
 import {
+  createAnimatedDashedEdgeLayer,
   DARK_LABEL_COLOR,
   DARK_LABEL_MARGIN,
   DARK_SIGMA_SETTINGS,
@@ -31,6 +31,8 @@ import {
   reduceEdgeAttributes,
   reduceNodeAttributes,
   resolveCameraNodeTarget,
+  SELECTED_EDGE_DASH_CYCLE,
+  SELECTED_EDGE_DASH_SPEED_PX_PER_SEC,
   type GraphVisualState,
 } from '../lib/sigmaRenderers';
 import type { NodeCategory, NormalizedGraph } from '../types/registry';
@@ -56,7 +58,9 @@ export interface GraphCanvasProps {
 
 type SigmaInstance = Sigma<SigmaNodeAttributes, SigmaEdgeAttributes>;
 
-function createDarkSigmaPrimitives(): PrimitivesDeclaration {
+function createDarkSigmaPrimitives(
+  getDashOffset: () => number
+): PrimitivesDeclaration {
   return {
     nodes: {
       shapes: [sdfCircle()],
@@ -70,7 +74,7 @@ function createDarkSigmaPrimitives(): PrimitivesDeclaration {
     edges: {
       paths: [pathLine(), pathLoop()],
       extremities: [extremityArrow({ lengthRatio: 3.2, widthRatio: 1.5, margin: 1 })],
-      layers: [layerPlain()],
+      layers: [createAnimatedDashedEdgeLayer(getDashOffset)],
       defaultHead: 'arrow',
     },
     depthLayers: ['edges', 'topEdges', 'nodes', 'topNodes'] as const,
@@ -117,6 +121,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
   ) {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const sigmaRef = useRef<SigmaInstance | null>(null);
+    const dashOffsetRef = useRef(0);
     const hasInitialVisualSyncRef = useRef(false);
     const mountedSignatureRef = useRef<{
       graph: NormalizedGraph;
@@ -212,7 +217,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
           initialGraph,
           container,
           {
-            primitives: createDarkSigmaPrimitives(),
+            primitives: createDarkSigmaPrimitives(() => dashOffsetRef.current),
             styles: DARK_SIGMA_STYLES,
             settings: DARK_SIGMA_SETTINGS,
             nodeReducer: (key, _data, attrs) =>
@@ -328,6 +333,42 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
       renderer.scheduleRefresh();
     }, [visualState]);
 
+    // Animate marching dashes along edges tracing into/out of the selected node.
+    // Only schedules cheap WebGL redraws (no reducer or buffer rebuilds).
+    useEffect(() => {
+      if (selectedNodeId === null) {
+        dashOffsetRef.current = 0;
+        return;
+      }
+
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (prefersReducedMotion) {
+        dashOffsetRef.current = 0;
+        return;
+      }
+
+      let rafId = 0;
+      let lastTime = performance.now();
+
+      const step = (now: number) => {
+        const dtSeconds = Math.min(0.1, Math.max(0, (now - lastTime) / 1000));
+        lastTime = now;
+        dashOffsetRef.current =
+          (dashOffsetRef.current + dtSeconds * SELECTED_EDGE_DASH_SPEED_PX_PER_SEC) %
+          SELECTED_EDGE_DASH_CYCLE;
+        sigmaRef.current?.scheduleRender();
+        rafId = requestAnimationFrame(step);
+      };
+
+      rafId = requestAnimationFrame(step);
+      return () => {
+        cancelAnimationFrame(rafId);
+      };
+    }, [selectedNodeId]);
+
     useImperativeHandle(
       ref,
       () => ({
@@ -372,6 +413,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
       >
         <div
           ref={containerRef}
+          className="ag-graph-stage-grid"
           style={{ position: 'absolute', inset: 0 }}
           aria-label="Interactive circular architecture graph"
         />
