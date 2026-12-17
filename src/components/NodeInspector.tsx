@@ -1,4 +1,9 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  buildBatchGetCommand,
+  buildCompactContextMarkdown,
+  buildIdeFileUri,
+} from '../lib/agentContext';
 import { CATEGORY_HEX } from '../lib/graphLayout';
 import {
   projectNodeInspector,
@@ -23,6 +28,8 @@ export interface NodeInspectorProps {
   isFocusActive: boolean;
   healthSummary?: NodeHealthSummary | null;
   isBlastRadiusActive?: boolean;
+  projectRootPath?: string | null;
+  piRoot?: string | null;
   onToggleFocus: () => void;
   onAnalyzeBlastRadius?: (nodeId: string) => void;
   onNavigateNode: (nodeId: string) => void;
@@ -218,11 +225,58 @@ export function NodeInspector({
   isFocusActive,
   healthSummary = null,
   isBlastRadiusActive = false,
+  projectRootPath = null,
+  piRoot = null,
   onToggleFocus,
   onAnalyzeBlastRadius,
   onNavigateNode,
   onCloseDrawer,
 }: NodeInspectorProps) {
+  const [copiedAction, setCopiedAction] = useState<'context' | 'batch' | 'unavailable' | null>(
+    null
+  );
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setCopiedAction(null);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+  }, [node?.id]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  async function handleCopyAction(kind: 'context' | 'batch', payload: string) {
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+
+    if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
+      setCopiedAction('unavailable');
+      copyTimerRef.current = window.setTimeout(() => setCopiedAction(null), 1600);
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(payload);
+      setCopiedAction(kind);
+    } catch {
+      setCopiedAction('unavailable');
+    }
+
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedAction(null);
+      copyTimerRef.current = null;
+    }, 1600);
+  }
   const projection = useMemo(() => {
     if (!node || !graph) return null;
     return projectNodeInspector(node, graph);
@@ -270,6 +324,17 @@ export function NodeInspector({
   const hasErrorIssue = diagnostics.some((item) => item.isError);
   const degreeCount = inCount + outCount;
   const fileHashEntries = Object.entries(level4.fileHashes);
+  const primaryFile = level1.fileLocation ?? level1.relevantFiles[0] ?? null;
+  const ideUri =
+    node.category === 'external' ? null : buildIdeFileUri(projectRootPath, primaryFile);
+  const ideDisabledTooltip =
+    node.category === 'external'
+      ? 'External package nodes have no local source file'
+      : !projectRootPath
+        ? 'Project root path unavailable (or disabled in snapshot mode)'
+        : !primaryFile
+          ? 'No source file recorded for this node'
+          : 'Unable to construct a safe IDE file URI for this path';
 
   return (
     <aside className="ag-inspector" aria-label="Node Inspector">
@@ -389,6 +454,60 @@ export function NodeInspector({
           <dd>{degreeCount}</dd>
         </div>
       </dl>
+
+      <div className="ag-inspector-actions-bar" role="group" aria-label="Agent and IDE quick actions">
+        <button
+          type="button"
+          className="ag-btn ag-inspector-action-btn"
+          onClick={() => {
+            if (!graph) return;
+            void handleCopyAction(
+              'context',
+              buildCompactContextMarkdown(node, graph, healthSummary)
+            );
+          }}
+          disabled={!graph}
+          title="Copy compact Level 1–2 Markdown context and 1-hop neighbors"
+        >
+          {copiedAction === 'context'
+            ? 'Copied'
+            : copiedAction === 'unavailable'
+              ? 'Unavailable'
+              : 'Copy Context'}
+        </button>
+
+        <button
+          type="button"
+          className="ag-btn ag-inspector-action-btn"
+          onClick={() => {
+            if (!graph) return;
+            void handleCopyAction('batch', buildBatchGetCommand(node, graph, piRoot));
+          }}
+          disabled={!graph}
+          title="Copy ready-to-run registry_manager.py batch-get command"
+        >
+          {copiedAction === 'batch' ? 'Copied' : 'Copy batch-get'}
+        </button>
+
+        {ideUri ? (
+          <a
+            className="ag-btn ag-inspector-action-btn"
+            href={ideUri}
+            title={`Open ${primaryFile} in VS Code`}
+          >
+            Open in IDE
+          </a>
+        ) : (
+          <button
+            type="button"
+            className="ag-btn ag-inspector-action-btn"
+            disabled
+            title={ideDisabledTooltip}
+          >
+            Open in IDE
+          </button>
+        )}
+      </div>
 
       <div key={level1.id} className="ag-inspector-scroll">
         <details className="ag-inspector-section" open>

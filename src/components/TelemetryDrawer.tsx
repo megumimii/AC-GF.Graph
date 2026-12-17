@@ -24,6 +24,7 @@ export interface TelemetryDrawerProps {
   onRunValidate: () => void;
   onRunDriftCheck: () => void;
   onRunIncrementalScan: () => void;
+  onOpenReconcile?: () => void;
   onNavigateNode: (nodeId: string) => void;
   operations: OperationLogEntry[];
   isLoadingOperations: boolean;
@@ -127,6 +128,7 @@ export function TelemetryDrawer({
   onRunValidate,
   onRunDriftCheck,
   onRunIncrementalScan,
+  onOpenReconcile,
   onNavigateNode,
   operations,
   isLoadingOperations,
@@ -248,6 +250,18 @@ export function TelemetryDrawer({
               >
                 {isScanning ? 'Syncing…' : 'Sync Incremental'}
               </button>
+
+              {onOpenReconcile ? (
+                <button
+                  type="button"
+                  className="ag-btn"
+                  onClick={onOpenReconcile}
+                  disabled={!activeProjectId}
+                  title="Open Backups, Rollback & Full Reconciliation view"
+                >
+                  Reconcile…
+                </button>
+              ) : null}
             </>
           ) : (
             <>
