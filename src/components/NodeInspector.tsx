@@ -1,16 +1,31 @@
 import { useMemo } from 'react';
 import { CATEGORY_HEX } from '../lib/graphLayout';
+import { HEALTH_STATUS_HEX } from '../lib/healthOverlay';
 import {
   projectNodeInspector,
   type InspectorRelation,
 } from '../lib/inspectorProjection';
-import type { FileStatus, GraphNode, NodeCategory, NormalizedGraph } from '../types/registry';
+import type {
+  FileStatus,
+  GraphNode,
+  NodeCategory,
+  NormalizedGraph,
+  RegistryDiagnostic,
+} from '../types/registry';
+import type {
+  HealthIssueItem,
+  NodeHealthStatus,
+  NodeHealthSummary,
+} from '../types/telemetry';
 
 export interface NodeInspectorProps {
   node: GraphNode | null;
   graph: NormalizedGraph | null;
   isFocusActive: boolean;
+  healthSummary?: NodeHealthSummary | null;
+  isBlastRadiusActive?: boolean;
   onToggleFocus: () => void;
+  onAnalyzeBlastRadius?: (nodeId: string) => void;
   onNavigateNode: (nodeId: string) => void;
   onCloseDrawer: () => void;
 }
@@ -37,6 +52,96 @@ const FILE_STATUS_LABEL: Record<FileStatus, string> = {
   missing: 'Missing file',
   virtual: 'Virtual / external node',
 };
+
+const HEALTH_STATUS_LABEL: Record<NodeHealthStatus, string> = {
+  valid: 'Live health: valid',
+  stale: 'Live health: stale or drift detected',
+  orphan: 'Live health: orphan node (0 incoming/outgoing edges)',
+  missing: 'Live health: missing file or validation error',
+  virtual: 'Virtual / external node',
+};
+
+interface InspectorDiagnosticRow {
+  key: string;
+  badge: string;
+  dataType: 'missing_file' | 'broken_reference' | 'stale' | 'orphan';
+  message: string;
+  isError: boolean;
+}
+
+function formatLiveDiagnosticBadge(item: HealthIssueItem): string {
+  if (item.code === 'MISSING_SOURCE_FILE') return 'missing';
+  if (item.code === 'ORPHAN_NODE') return 'orphan';
+  if (item.code === 'MODIFIED_FILE' || item.code === 'OUTDATED_PATH') return 'stale';
+  if (item.code === 'BROKEN_REFERENCE' || item.code === 'BROKEN_RELATIONSHIP') {
+    return 'broken ref';
+  }
+  return item.code.toLowerCase().replace(/_/g, ' ');
+}
+
+function mergeInspectorDiagnostics(
+  nodeId: string,
+  staticIssues: RegistryDiagnostic[],
+  liveIssues: HealthIssueItem[]
+): InspectorDiagnosticRow[] {
+  const rows: InspectorDiagnosticRow[] = [];
+  const seenCodeMsg = new Set<string>();
+  const seenMessages = new Set<string>();
+  let hasStaticMissingForNode = false;
+
+  for (let idx = 0; idx < staticIssues.length; idx++) {
+    const issue = staticIssues[idx];
+    const canonicalCode =
+      issue.type === 'missing_file' ? 'MISSING_SOURCE_FILE' : 'BROKEN_REFERENCE';
+    const normMsg = issue.message.trim().toLowerCase();
+    if (issue.type === 'missing_file' && issue.recordId === nodeId) {
+      hasStaticMissingForNode = true;
+    }
+    seenCodeMsg.add(`${canonicalCode}::${normMsg}`);
+    seenMessages.add(normMsg);
+    rows.push({
+      key: `static-${issue.type}-${issue.targetId ?? idx}`,
+      badge: issue.type === 'missing_file' ? 'missing' : 'broken ref',
+      dataType: issue.type,
+      message: issue.message,
+      isError: true,
+    });
+  }
+
+  for (const item of liveIssues) {
+    const normMsg = item.message.trim().toLowerCase();
+    if (seenCodeMsg.has(`${item.code}::${normMsg}`) || seenMessages.has(normMsg)) {
+      continue;
+    }
+    if (item.code === 'MISSING_SOURCE_FILE' && hasStaticMissingForNode) {
+      continue;
+    }
+
+    seenCodeMsg.add(`${item.code}::${normMsg}`);
+    seenMessages.add(normMsg);
+
+    const dataType: InspectorDiagnosticRow['dataType'] =
+      item.severity === 'error'
+        ? item.code === 'BROKEN_REFERENCE' ||
+          item.code === 'BROKEN_RELATIONSHIP' ||
+          item.code === 'INVALID_REFERENCE'
+          ? 'broken_reference'
+          : 'missing_file'
+        : item.source === 'orphan' || item.code === 'ORPHAN_NODE'
+          ? 'orphan'
+          : 'stale';
+
+    rows.push({
+      key: `live-${item.id}`,
+      badge: formatLiveDiagnosticBadge(item),
+      dataType,
+      message: item.message,
+      isError: item.severity === 'error',
+    });
+  }
+
+  return rows;
+}
 
 function formatEdgeKind(kind: InspectorRelation['kind']): string {
   return kind.replace(/_/g, ' ');
@@ -119,7 +224,10 @@ export function NodeInspector({
   node,
   graph,
   isFocusActive,
+  healthSummary = null,
+  isBlastRadiusActive = false,
   onToggleFocus,
+  onAnalyzeBlastRadius,
   onNavigateNode,
   onCloseDrawer,
 }: NodeInspectorProps) {
@@ -127,6 +235,15 @@ export function NodeInspector({
     if (!node || !graph) return null;
     return projectNodeInspector(node, graph);
   }, [node, graph]);
+
+  const diagnostics = useMemo(() => {
+    if (!projection) return [];
+    return mergeInspectorDiagnostics(
+      projection.level1.id,
+      projection.level3.issues,
+      healthSummary?.issues ?? []
+    );
+  }, [projection, healthSummary]);
 
   if (!node || !projection) {
     return (
@@ -157,7 +274,8 @@ export function NodeInspector({
   const { level1, level2, level3, level4 } = projection;
   const inCount = level3.incoming.length;
   const outCount = level3.outgoing.length;
-  const issueCount = level3.issues.length;
+  const issueCount = diagnostics.length;
+  const hasErrorIssue = diagnostics.some((item) => item.isError);
   const degreeCount = inCount + outCount;
   const fileHashEntries = Object.entries(level4.fileHashes);
 
@@ -177,6 +295,26 @@ export function NodeInspector({
           </div>
 
           <div className="ag-inspector-header-actions">
+            {onAnalyzeBlastRadius ? (
+              <button
+                type="button"
+                className={
+                  isBlastRadiusActive
+                    ? 'ag-inspector-focus-btn ag-inspector-blast-btn ag-inspector-focus-btn-active'
+                    : 'ag-inspector-focus-btn ag-inspector-blast-btn'
+                }
+                aria-pressed={isBlastRadiusActive}
+                aria-label="Blast Radius"
+                onClick={() => onAnalyzeBlastRadius(level1.id)}
+                title={
+                  isBlastRadiusActive
+                    ? 'Viewing Blast Radius for this node'
+                    : 'Trace Blast Radius for this node'
+                }
+              >
+                Blast
+              </button>
+            ) : null}
             <button
               type="button"
               className={
@@ -216,6 +354,20 @@ export function NodeInspector({
             />
             <span>{level1.fileStatus}</span>
           </span>
+          {healthSummary ? (
+            <span
+              className="ag-inspector-status ag-inspector-health-badge"
+              data-health={healthSummary.status}
+              title={HEALTH_STATUS_LABEL[healthSummary.status]}
+            >
+              <span
+                className="ag-dot"
+                style={{ backgroundColor: HEALTH_STATUS_HEX[healthSummary.status] }}
+                aria-hidden="true"
+              />
+              <span>health: {healthSummary.status}</span>
+            </span>
+          ) : null}
           {level1.autoDiscovered ? (
             <span className="ag-inspector-badge">auto-discovered</span>
           ) : null}
@@ -233,7 +385,16 @@ export function NodeInspector({
         </div>
         <div className="ag-inspector-stat">
           <dt>Issues</dt>
-          <dd style={{ color: issueCount > 0 ? 'var(--status-missing)' : undefined }}>
+          <dd
+            style={{
+              color:
+                issueCount > 0
+                  ? hasErrorIssue
+                    ? 'var(--status-missing)'
+                    : 'var(--status-stale)'
+                  : undefined,
+            }}
+          >
             {issueCount}
           </dd>
         </div>
@@ -385,13 +546,10 @@ export function NodeInspector({
                       <span className="tabular-nums">{issueCount}</span>
                     </div>
                     <ul className="ag-inspector-issue-list">
-                      {level3.issues.map((issue, idx) => (
-                        <li
-                          key={`${issue.type}-${issue.targetId ?? idx}`}
-                          className="ag-inspector-issue-item"
-                        >
-                          <span className="ag-diag-badge" data-type={issue.type}>
-                            {issue.type === 'missing_file' ? 'missing' : 'broken ref'}
+                      {diagnostics.map((issue) => (
+                        <li key={issue.key} className="ag-inspector-issue-item">
+                          <span className="ag-diag-badge" data-type={issue.dataType}>
+                            {issue.badge}
                           </span>
                           <span className="ag-inspector-issue-msg">{issue.message}</span>
                         </li>

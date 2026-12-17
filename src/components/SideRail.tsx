@@ -1,20 +1,37 @@
+import type { TelemetryTab } from './TelemetryDrawer';
+
 export type WorkbenchView = 'graph' | 'overview';
 
 export interface SideRailProps {
   activeView: WorkbenchView;
   inspectorOpen: boolean;
+  telemetryOpen?: boolean;
+  telemetryTab?: TelemetryTab;
+  issueCount?: number;
+  hasErrors?: boolean;
+  hasUnreadOperations?: boolean;
   disabled?: boolean;
   onChangeView: (view: WorkbenchView) => void;
   onToggleInspector: () => void;
+  onToggleTelemetry?: (tab: TelemetryTab) => void;
 }
 
 export function SideRail({
   activeView,
   inspectorOpen,
+  telemetryOpen = false,
+  telemetryTab = 'issues',
+  issueCount = 0,
+  hasErrors = false,
+  hasUnreadOperations = false,
   disabled = false,
   onChangeView,
   onToggleInspector,
+  onToggleTelemetry,
 }: SideRailProps) {
+  const issuesActive = telemetryOpen && telemetryTab === 'issues';
+  const operationsActive = telemetryOpen && telemetryTab === 'operations';
+
   return (
     <nav className="ag-siderail" aria-label="Workbench Views">
       <div className="ag-siderail-group">
@@ -74,6 +91,62 @@ export function SideRail({
             <rect x="2.75" y="3.5" width="14.5" height="13" rx="2" stroke="currentColor" strokeWidth="1.4" />
             <line x1="12" y1="3.5" x2="12" y2="16.5" stroke="currentColor" strokeWidth="1.4" />
           </svg>
+        </button>
+      </div>
+
+      <div className="ag-siderail-group ag-siderail-bottom">
+        <div className="ag-siderail-divider" aria-hidden="true" />
+
+        <button
+          type="button"
+          className="ag-rail-btn"
+          data-active={issuesActive}
+          aria-pressed={issuesActive}
+          aria-label="Issues Queue"
+          title={issueCount > 0 ? `Issues Queue (${issueCount})` : 'Issues Queue'}
+          disabled={disabled || !onToggleTelemetry}
+          onClick={() => onToggleTelemetry?.('issues')}
+        >
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="10" cy="10" r="6.75" stroke="currentColor" strokeWidth="1.4" />
+            <path d="M10 6.5v4.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            <circle cx="10" cy="13.5" r="0.9" fill="currentColor" />
+          </svg>
+          {issueCount > 0 ? (
+            <span
+              className="ag-rail-badge tabular-nums"
+              data-severity={hasErrors ? 'error' : 'warn'}
+              aria-hidden="true"
+            >
+              {issueCount > 99 ? '99+' : issueCount}
+            </span>
+          ) : null}
+        </button>
+
+        <button
+          type="button"
+          className="ag-rail-btn"
+          data-active={operationsActive}
+          aria-pressed={operationsActive}
+          aria-label="Operations Log"
+          title={hasUnreadOperations ? 'Operations Log (new activity)' : 'Operations Log'}
+          disabled={!onToggleTelemetry}
+          onClick={() => onToggleTelemetry?.('operations')}
+        >
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="4" cy="5.75" r="1" fill="currentColor" />
+            <circle cx="4" cy="10" r="1" fill="currentColor" />
+            <circle cx="4" cy="14.25" r="1" fill="currentColor" />
+            <path
+              d="M7 5.75h9M7 10h9M7 14.25h6.5"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+            />
+          </svg>
+          {hasUnreadOperations ? (
+            <span className="ag-rail-live-dot" aria-hidden="true" />
+          ) : null}
         </button>
       </div>
     </nav>

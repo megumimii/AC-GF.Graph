@@ -7,8 +7,14 @@ interface TopBarProps {
   stats: GraphStats | null;
   isLoading: boolean;
   isShuttingDown: boolean;
+  isLiveConnected?: boolean;
+  issueCountOverride?: number;
+  hasErrors?: boolean;
+  isValidating?: boolean;
   onSelectProject: (projectId: string) => void;
   onRefresh: () => void;
+  onValidate?: () => void;
+  onOpenIssuesQueue?: () => void;
   onConfirmShutdown: () => void;
 }
 
@@ -18,13 +24,25 @@ export function TopBar({
   stats,
   isLoading,
   isShuttingDown,
+  isLiveConnected = false,
+  issueCountOverride,
+  hasErrors,
+  isValidating = false,
   onSelectProject,
   onRefresh,
+  onValidate,
+  onOpenIssuesQueue,
   onConfirmShutdown,
 }: TopBarProps) {
   const [confirmingExit, setConfirmingExit] = useState(false);
 
-  const issueCount = stats?.issueCount ?? 0;
+  const issueCount = issueCountOverride ?? stats?.issueCount ?? 0;
+  const resolvedHasErrors = hasErrors ?? issueCount > 0;
+  const issueDotColor = resolvedHasErrors
+    ? 'var(--status-missing)'
+    : issueCount > 0
+      ? 'var(--status-stale)'
+      : 'var(--status-valid)';
 
   return (
     <header className="ag-topbar">
@@ -38,7 +56,25 @@ export function TopBar({
           <circle cx="15" cy="20" r="3.5" fill="var(--accent-purple-strong)" />
         </svg>
         <span className="ag-brand-title">AG-CF.Graph</span>
-        <span className="ag-brand-badge">Read-Only</span>
+        <span
+          className="ag-brand-badge ag-live-badge"
+          title={
+            isLiveConnected
+              ? 'Live WebSocket watcher connected to ProjectIntelligence'
+              : 'WebSocket disconnected — manual refresh mode'
+          }
+        >
+          <span
+            className="ag-dot"
+            style={{
+              backgroundColor: isLiveConnected
+                ? 'var(--status-valid)'
+                : 'var(--status-virtual)',
+            }}
+            aria-hidden="true"
+          />
+          <span>{isLiveConnected ? 'Live' : 'Manual'}</span>
+        </span>
       </div>
 
       <div className="ag-topbar-controls">
@@ -72,18 +108,38 @@ export function TopBar({
               <span className="ag-dot" style={{ backgroundColor: 'var(--text-secondary)' }} />
               {stats.edgeCount} edges
             </span>
-            <span className="ag-telemetry-pill">
+            <button
+              type="button"
+              className="ag-telemetry-pill ag-telemetry-pill-btn"
+              onClick={() => onOpenIssuesQueue?.()}
+              disabled={isShuttingDown || !onOpenIssuesQueue}
+              title="Open Issues Queue in Telemetry Drawer"
+            >
               <span
                 className="ag-dot"
-                style={{
-                  backgroundColor:
-                    issueCount > 0 ? 'var(--status-missing)' : 'var(--status-valid)',
-                }}
+                style={{ backgroundColor: issueDotColor }}
+                aria-hidden="true"
               />
               {issueCount} {issueCount === 1 ? 'issue' : 'issues'}
-            </span>
+            </button>
           </div>
         ) : null}
+
+        <button
+          type="button"
+          className="ag-btn"
+          onClick={() => onValidate?.()}
+          disabled={
+            !selectedProjectId ||
+            isValidating ||
+            isLoading ||
+            isShuttingDown ||
+            !onValidate
+          }
+          title="Run read-only registry validation and source drift check"
+        >
+          {isValidating ? 'Validating…' : 'Validate'}
+        </button>
 
         <button
           type="button"
