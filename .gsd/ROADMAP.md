@@ -1,6 +1,6 @@
 # ROADMAP.md
 
-> **Current Phase**: Phase 2 — Complete (Ready for Phase 3)
+> **Current Phase**: Phase 3 — Planning Complete
 > **Milestone**: v1.0 — AG-CF.Graph Companion App
 
 ## Must-Haves (from SPEC)
@@ -26,7 +26,7 @@
 **Requirements**: REQ-04, REQ-09
 
 ### Phase 3: Real-Time Registry Watcher, Health/Drift & Client-Side Diagnostic Lenses
-**Status**: ⬜ Not Started
+**Status**: 🔄 Planned (Ready for `/execute 3`)
 **Objective**: Add Vite Chokidar + WebSocket real-time streaming for `ProjectIntelligence/Project/` and `backups/operations.log`, live Agent Operations Log drawer, on-demand Validate & Incremental Scan triggers with canvas health overlays, client-side Blast Radius / Impact Explorer, and CSS Cascade Lens.
 **Requirements**: REQ-05, REQ-06, REQ-07, REQ-08
 
