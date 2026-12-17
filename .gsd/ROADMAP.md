@@ -1,14 +1,14 @@
 # ROADMAP.md
 
-> **Current Phase**: Phase 3 — Planning Complete
+> **Current Phase**: Phase 3 — Complete (Ready for Phase 4)
 > **Milestone**: v1.0 — AG-CF.Graph Companion App
 
 ## Must-Haves (from SPEC)
 - [x] Zero-backend Vite + React + TypeScript localhost bridge serving canonical `ProjectIntelligence` registries read-only + CLI delegation for approved actions (Phase 1 base bridge complete; CLI triggers in Phases 3–4)
 - [x] Clickable Windows launcher + in-browser clean Shutdown button
 - [x] High-scale **circular-node** WebGL graph canvas (2,000+ nodes smooth) in dark gray/black + restrained purple theme
-- [ ] Real-time Vite WebSocket watcher for `ProjectIntelligence/Project/` & `backups/operations.log`
-- [ ] Client-side Blast Radius Explorer, CSS Cascade Lens, Health/Drift overlay, & Level 1–4 Inspector (Level 1–4 Inspector complete in Phase 2; Lenses & Health/Drift in Phase 3)
+- [x] Real-time Vite WebSocket watcher for `ProjectIntelligence/Project/` & `backups/operations.log`
+- [x] Client-side Blast Radius Explorer, CSS Cascade Lens, Health/Drift overlay, & Level 1–4 Inspector (Level 1–4 Inspector complete in Phase 2; Lenses & Health/Drift complete in Phase 3)
 - [ ] Backup manager + Emergency Rollback with client-side pre-rollback Diff Summary & confirmation modal (`transaction_manager.py`)
 - [ ] Import & Export Project Registry files as `.md` or `.txt`
 - [ ] UI aligned with `.gsd/DESIGN.md` + `anti-ui-slop` / `impeccable` (`Operate` mode) review
@@ -26,7 +26,7 @@
 **Requirements**: REQ-04, REQ-09
 
 ### Phase 3: Real-Time Registry Watcher, Health/Drift & Client-Side Diagnostic Lenses
-**Status**: 🔄 Planned (Ready for `/execute 3`)
+**Status**: ✅ Complete (Verified 16/16 must-haves — see `.gsd/phases/3/VERIFICATION.md`)
 **Objective**: Add Vite Chokidar + WebSocket real-time streaming for `ProjectIntelligence/Project/` and `backups/operations.log`, live Agent Operations Log drawer, on-demand Validate & Incremental Scan triggers with canvas health overlays, client-side Blast Radius / Impact Explorer, and CSS Cascade Lens.
 **Requirements**: REQ-05, REQ-06, REQ-07, REQ-08
 
