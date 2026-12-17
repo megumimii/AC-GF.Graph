@@ -1,14 +1,14 @@
 # ROADMAP.md
 
-> **Current Phase**: Phase 2 — Planning Complete
+> **Current Phase**: Phase 2 — Complete (Ready for Phase 3)
 > **Milestone**: v1.0 — AG-CF.Graph Companion App
 
 ## Must-Haves (from SPEC)
 - [x] Zero-backend Vite + React + TypeScript localhost bridge serving canonical `ProjectIntelligence` registries read-only + CLI delegation for approved actions (Phase 1 base bridge complete; CLI triggers in Phases 3–4)
 - [x] Clickable Windows launcher + in-browser clean Shutdown button
-- [ ] High-scale **circular-node** WebGL graph canvas (2,000+ nodes smooth) in dark gray/black + restrained purple theme
+- [x] High-scale **circular-node** WebGL graph canvas (2,000+ nodes smooth) in dark gray/black + restrained purple theme
 - [ ] Real-time Vite WebSocket watcher for `ProjectIntelligence/Project/` & `backups/operations.log`
-- [ ] Client-side Blast Radius Explorer, CSS Cascade Lens, Health/Drift overlay, & Level 1–4 Inspector
+- [ ] Client-side Blast Radius Explorer, CSS Cascade Lens, Health/Drift overlay, & Level 1–4 Inspector (Level 1–4 Inspector complete in Phase 2; Lenses & Health/Drift in Phase 3)
 - [ ] Backup manager + Emergency Rollback with client-side pre-rollback Diff Summary & confirmation modal (`transaction_manager.py`)
 - [ ] Import & Export Project Registry files as `.md` or `.txt`
 - [ ] UI aligned with `.gsd/DESIGN.md` + `anti-ui-slop` / `impeccable` (`Operate` mode) review
@@ -21,7 +21,7 @@
 **Requirements**: REQ-01, REQ-02, REQ-03
 
 ### Phase 2: Scalable Circular-Node Graph Engine & Dark/Purple Workbench UI
-**Status**: 🔄 Planned (Ready for `/execute 2`)
+**Status**: ✅ Complete (Verified 9/9 must-haves — see `.gsd/phases/2/VERIFICATION.md`)
 **Objective**: Build the high-scale WebGL circular-node graph canvas (`Sigma.js` + `Graphology`, benchmarked for 2,000+ circular nodes), 3-pane Obsidian Telemetry Workbench shell matching `.gsd/DESIGN.md`, category encoding, layer toggles, debounced `Ctrl+K` global search, Focus Mode, and the Level 1–4 Progressive Inspector Drawer.
 **Requirements**: REQ-04, REQ-09
 
