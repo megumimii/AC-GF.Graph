@@ -1,4 +1,9 @@
 import type { ProjectRegistryBundle, ProjectSummary } from '../types/registry';
+import type {
+  DriftScanReport,
+  OperationLogEntry,
+  ValidationReport,
+} from '../types/telemetry';
 
 export interface BridgeHealth {
   ok: boolean;
@@ -49,6 +54,52 @@ export function fetchProjectRegistries(projectId: string): Promise<ProjectRegist
   return readBridgeJson<ProjectRegistryBundle>(
     `/__pi/projects/${encodeURIComponent(projectId)}/registries`
   );
+}
+
+export function fetchProjectValidation(projectId: string): Promise<ValidationReport> {
+  return readBridgeJson<ValidationReport>(
+    `/__pi/projects/${encodeURIComponent(projectId)}/validate`
+  );
+}
+
+export function fetchProjectDrift(projectId: string): Promise<DriftScanReport> {
+  return readBridgeJson<DriftScanReport>(
+    `/__pi/projects/${encodeURIComponent(projectId)}/drift`
+  );
+}
+
+export function triggerIncrementalScan(projectId: string): Promise<DriftScanReport> {
+  return readBridgeJson<DriftScanReport>(
+    `/__pi/projects/${encodeURIComponent(projectId)}/scan`,
+    {
+      method: 'POST',
+      headers: {
+        'X-AG-Action': 'scan',
+      },
+    }
+  );
+}
+
+export async function fetchOperationsLog(options?: {
+  projectId?: string;
+  limit?: number;
+}): Promise<OperationLogEntry[]> {
+  const params = new URLSearchParams();
+  if (options?.projectId && options.projectId.trim().length > 0) {
+    params.set('project', options.projectId.trim());
+  }
+  if (
+    typeof options?.limit === 'number' &&
+    Number.isFinite(options.limit) &&
+    options.limit > 0
+  ) {
+    params.set('limit', String(Math.floor(options.limit)));
+  }
+
+  const query = params.toString();
+  const url = query ? `/__pi/operations?${query}` : '/__pi/operations';
+  const data = await readBridgeJson<{ operations?: OperationLogEntry[] }>(url);
+  return Array.isArray(data.operations) ? data.operations : [];
 }
 
 export function requestShutdown(): Promise<ShutdownResponse> {
