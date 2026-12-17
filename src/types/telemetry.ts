@@ -83,3 +83,85 @@ export interface NodeHealthSummary {
   status: NodeHealthStatus;
   issues: HealthIssueItem[];
 }
+
+export interface BackupSnapshotSummary {
+  id: string;
+  createdAt: string;
+  label: string;
+  filesPresent: string[];
+  isComplete: boolean;
+}
+
+export interface BackupCreateResult {
+  project: string;
+  backupId: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface RollbackResult {
+  project: string;
+  backupId: string;
+  restoredFiles: string[];
+  committed: boolean;
+  rolledBackAt: string;
+}
+
+export interface BrokenImportIssue {
+  file: string;
+  specifier: string;
+}
+
+export interface MalformedHeaderIssue {
+  file: string;
+  reason?: string;
+  raw?: string;
+  [key: string]: unknown;
+}
+
+export interface CssAnalysisReport {
+  declared_classes?: string[];
+  referenced_classes?: string[];
+  missing_classes?: string[];
+  potentially_unused_classes?: string[];
+  uncertain_dynamic_files?: string[];
+  [key: string]: unknown;
+}
+
+export interface ReconcileReport extends DriftScanReport {
+  summary?: Record<string, unknown>;
+  broken_imports?: BrokenImportIssue[];
+  circular_dependencies?: string[][];
+  missing_headers?: string[];
+  malformed_headers?: MalformedHeaderIssue[];
+  css_analysis?: CssAnalysisReport;
+  reclassification_candidates?: Array<Record<string, unknown>>;
+  reconciliation?: Record<string, unknown>;
+}
+
+export type RecordDiffKind = 'added' | 'removed' | 'modified';
+
+export interface RecordDiffEntry {
+  id: string;
+  category: CollectionCategory;
+  kind: RecordDiffKind;
+  changedFields: string[];
+  name?: string;
+}
+
+export interface CategoryDiffSummary {
+  category: CollectionCategory;
+  added: number;
+  removed: number;
+  modified: number;
+  entries: RecordDiffEntry[];
+}
+
+export interface RegistryDiffSummary {
+  projectInfoChangedFields: string[];
+  categories: CategoryDiffSummary[];
+  totalAdded: number;
+  totalRemoved: number;
+  totalModified: number;
+  totalChanges: number;
+}

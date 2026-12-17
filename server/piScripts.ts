@@ -3,13 +3,28 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type {
+  BackupCreateResult,
+  BackupSnapshotSummary,
   DriftScanReport,
   OperationLogEntry,
+  ReconcileReport,
+  RollbackResult,
   ValidationReport,
 } from '../src/types/telemetry';
+import { CANONICAL_REGISTRY_FILES, PROJECT_ID_PATTERN } from './piWatcher';
 
-export const ALLOWED_PI_SCRIPTS = new Set(['registry_validator.py', 'project_scanner.py'] as const);
-export type AllowedPiScript = 'registry_validator.py' | 'project_scanner.py';
+export const ALLOWED_PI_SCRIPTS = new Set([
+  'registry_validator.py',
+  'project_scanner.py',
+  'transaction_manager.py',
+] as const);
+export type AllowedPiScript =
+  | 'registry_validator.py'
+  | 'project_scanner.py'
+  | 'transaction_manager.py';
+
+export const BACKUP_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const BACKUP_SLUG_PATTERN = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z(?:_(.+))?$/;
 
 export interface PiProcessExecResult {
   stdout: string;
@@ -62,6 +77,9 @@ const PYTHON_PROBE_TIMEOUT_MS = 5_000;
 const VALIDATE_TIMEOUT_MS = 15_000;
 const DRIFT_TIMEOUT_MS = 20_000;
 const SCAN_TIMEOUT_MS = 30_000;
+const BACKUP_TIMEOUT_MS = 15_000;
+const ROLLBACK_TIMEOUT_MS = 20_000;
+const RECONCILE_TIMEOUT_MS = 30_000;
 
 const pythonCommandCache = new Map<string, ResolvedPythonCommand>();
 
@@ -312,8 +330,129 @@ export async function runValidation(
   };
 }
 
-function parseScannerReport(stdout: string, fallbackMode: string): DriftScanReport {
-  const parsed = parseJsonStdout<Partial<Omit<DriftScanReport, 'checkedAt'>>>(
+function parseKeyValueStdout(stdout: string): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const rawLine of stdout.split(/\r?\n/)) {
+    const idx = rawLine.indexOf(':');
+    if (idx <= 0) continue;
+    const key = rawLine.slice(0, idx).trim().toUpperCase();
+    const value = rawLine.slice(idx + 1).trim();
+    if (key) {
+      map[key] = value;
+    }
+  }
+  return map;
+}
+
+function validateProjectIdArg(projectId: string): string {
+  if (
+    typeof projectId !== 'string' ||
+    !PROJECT_ID_PATTERN.test(projectId) ||
+    projectId === '.' ||
+    projectId === '..'
+  ) {
+    throw new PiScriptError(400, 'Invalid project ID');
+  }
+  return projectId;
+}
+
+/**
+ * Validates a backup snapshot ID strictly against path traversal and unsafe characters.
+ */
+export function validateBackupId(rawId: string): string {
+  if (typeof rawId !== 'string') {
+    throw new PiScriptError(400, 'Invalid backup ID');
+  }
+  const trimmed = rawId.trim();
+  if (
+    !trimmed ||
+    trimmed !== rawId ||
+    trimmed === '.' ||
+    trimmed === '..' ||
+    trimmed.includes('/') ||
+    trimmed.includes('\\') ||
+    trimmed.includes('..') ||
+    !BACKUP_ID_PATTERN.test(trimmed)
+  ) {
+    throw new PiScriptError(400, 'Invalid backup ID');
+  }
+  return trimmed;
+}
+
+/**
+ * Resolves a snapshot directory inside backups/<projectId>/<backupId> safely.
+ */
+export function resolveSafeBackupDir(piRoot: string, projectId: string, backupId: string): string {
+  const safeProjectId = validateProjectIdArg(projectId);
+  const safeBackupId = validateBackupId(backupId);
+  const projBackupsDir = path.resolve(piRoot, 'backups', safeProjectId);
+  const backupDir = path.resolve(projBackupsDir, safeBackupId);
+  const relative = path.relative(projBackupsDir, backupDir);
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative) || relative.includes(path.sep)) {
+    throw new PiScriptError(400, 'Invalid backup ID');
+  }
+  return backupDir;
+}
+
+/**
+ * Sanitizes a user-supplied backup label to ^[A-Za-z0-9_-]{1,48}$ with no leading dash.
+ */
+export function sanitizeBackupLabel(rawLabel?: string): string {
+  if (typeof rawLabel !== 'string') return 'manual';
+  const cleaned = rawLabel
+    .trim()
+    .replace(/[^A-Za-z0-9_-]+/g, '_')
+    .replace(/^[-_]+|_+$/g, '')
+    .slice(0, 48);
+  return /^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/.test(cleaned) ? cleaned : 'manual';
+}
+
+function parseBackupFolderMeta(
+  folderName: string,
+  fallbackIso: string
+): { createdAt: string; label: string } {
+  const match = folderName.match(BACKUP_SLUG_PATTERN);
+  if (match) {
+    const [, year, month, day, hour, minute, second, rawLabel] = match;
+    const isoCandidate = `${year}-${month}-${day}T${hour}:${minute}:${second}.000Z`;
+    const parsedTime = Date.parse(isoCandidate);
+    if (!Number.isNaN(parsedTime)) {
+      return {
+        createdAt: new Date(parsedTime).toISOString(),
+        label: rawLabel || 'snapshot',
+      };
+    }
+  }
+  return {
+    createdAt: fallbackIso,
+    label: folderName,
+  };
+}
+
+async function withProjectMutationLock<T>(
+  activeMutations: Set<string>,
+  projectId: string,
+  task: () => Promise<T>
+): Promise<T> {
+  if (activeMutations.has(projectId)) {
+    throw new PiScriptError(
+      409,
+      `Another mutating operation is already in progress for project "${projectId}"`
+    );
+  }
+  activeMutations.add(projectId);
+  try {
+    return await task();
+  } finally {
+    activeMutations.delete(projectId);
+  }
+}
+
+function parseScannerReport<T extends DriftScanReport = DriftScanReport>(
+  stdout: string,
+  fallbackMode: string
+): T {
+  const parsed = parseJsonStdout<Partial<Omit<ReconcileReport, 'checkedAt'>>>(
     stdout,
     'project_scanner.py'
   );
@@ -325,7 +464,7 @@ function parseScannerReport(stdout: string, fallbackMode: string): DriftScanRepo
     throw new PiScriptError(500, 'project_scanner.py returned an unexpected JSON schema');
   }
 
-  return {
+  const report: ReconcileReport = {
     project: typeof parsed.project === 'string' ? parsed.project : '',
     mode: typeof parsed.mode === 'string' ? parsed.mode : fallbackMode,
     new_files: parsed.new_files,
@@ -337,8 +476,24 @@ function parseScannerReport(stdout: string, fallbackMode: string): DriftScanRepo
       ? { updated_registries: parsed.updated_registries }
       : {}),
     ...(parsed.committed_files !== undefined ? { committed_files: parsed.committed_files } : {}),
+    ...(parsed.summary !== undefined ? { summary: parsed.summary } : {}),
+    ...(parsed.broken_imports !== undefined ? { broken_imports: parsed.broken_imports } : {}),
+    ...(parsed.circular_dependencies !== undefined
+      ? { circular_dependencies: parsed.circular_dependencies }
+      : {}),
+    ...(parsed.missing_headers !== undefined ? { missing_headers: parsed.missing_headers } : {}),
+    ...(parsed.malformed_headers !== undefined
+      ? { malformed_headers: parsed.malformed_headers }
+      : {}),
+    ...(parsed.css_analysis !== undefined ? { css_analysis: parsed.css_analysis } : {}),
+    ...(parsed.reclassification_candidates !== undefined
+      ? { reclassification_candidates: parsed.reclassification_candidates }
+      : {}),
+    ...(parsed.reconciliation !== undefined ? { reconciliation: parsed.reconciliation } : {}),
     checkedAt: new Date().toISOString(),
   };
+
+  return report as T;
 }
 
 /**
@@ -369,15 +524,10 @@ export async function runDriftScan(
 export async function runIncrementalScan(
   piRoot: string,
   projectId: string,
-  activeScans: Set<string>,
+  activeMutations: Set<string>,
   config: PiScriptConfig = {}
 ): Promise<DriftScanReport> {
-  if (activeScans.has(projectId)) {
-    throw new PiScriptError(409, `Incremental scan already in progress for project "${projectId}"`);
-  }
-
-  activeScans.add(projectId);
-  try {
+  return withProjectMutationLock(activeMutations, projectId, async () => {
     const stdout = await executePiScript(
       piRoot,
       'project_scanner.py',
@@ -390,9 +540,256 @@ export async function runIncrementalScan(
       ...report,
       project: report.project || projectId,
     };
-  } finally {
-    activeScans.delete(projectId);
+  });
+}
+
+/**
+ * Lists backup snapshots in backups/<projectId>/ newest-first with 6-file completeness checks.
+ */
+export async function listProjectBackups(
+  piRoot: string,
+  projectId: string
+): Promise<BackupSnapshotSummary[]> {
+  const safeProjectId = validateProjectIdArg(projectId);
+  const projBackupsDir = path.join(path.resolve(piRoot), 'backups', safeProjectId);
+
+  let entries: import('node:fs').Dirent[];
+  try {
+    entries = await fs.readdir(projBackupsDir, { withFileTypes: true });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
+      return [];
+    }
+    throw err;
   }
+
+  const summaries: BackupSnapshotSummary[] = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    try {
+      validateBackupId(entry.name);
+    } catch {
+      continue;
+    }
+
+    const snapDir = path.join(projBackupsDir, entry.name);
+    const dirStat = await fs.stat(snapDir).catch(() => null);
+    if (!dirStat || !dirStat.isDirectory()) continue;
+
+    const filesPresent: string[] = [];
+    await Promise.all(
+      CANONICAL_REGISTRY_FILES.map(async (filename) => {
+        const stat = await fs.stat(path.join(snapDir, filename)).catch(() => null);
+        if (stat?.isFile()) {
+          filesPresent.push(filename);
+        }
+      })
+    );
+
+    const orderedFiles = CANONICAL_REGISTRY_FILES.filter((name) => filesPresent.includes(name));
+    const { createdAt, label } = parseBackupFolderMeta(entry.name, dirStat.mtime.toISOString());
+
+    summaries.push({
+      id: entry.name,
+      createdAt,
+      label,
+      filesPresent: orderedFiles,
+      isComplete: orderedFiles.length === CANONICAL_REGISTRY_FILES.length,
+    });
+  }
+
+  summaries.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+  return summaries;
+}
+
+/**
+ * Creates a named backup snapshot via transaction_manager.py under per-project lock.
+ */
+export async function createProjectBackup(
+  piRoot: string,
+  projectId: string,
+  label: string | undefined,
+  activeMutations: Set<string>,
+  config: PiScriptConfig = {}
+): Promise<BackupCreateResult> {
+  const safeProjectId = validateProjectIdArg(projectId);
+  const safeLabel = sanitizeBackupLabel(label);
+
+  return withProjectMutationLock(activeMutations, safeProjectId, async () => {
+    const stdout = await executePiScript(
+      piRoot,
+      'transaction_manager.py',
+      ['--root', piRoot, 'backup', safeProjectId, '--label', safeLabel],
+      BACKUP_TIMEOUT_MS,
+      config
+    );
+
+    const trimmed = stdout.trim();
+    if (!trimmed) {
+      throw new PiScriptError(500, 'transaction_manager.py returned empty stdout on backup');
+    }
+
+    if (trimmed.startsWith('{')) {
+      const parsed = parseJsonStdout<Partial<BackupCreateResult> & { backup_id?: string }>(
+        trimmed,
+        'transaction_manager.py'
+      );
+      const rawId = parsed.backupId ?? parsed.backup_id ?? '';
+      const backupId = validateBackupId(rawId);
+      const fallbackNow = new Date().toISOString();
+      return {
+        project: typeof parsed.project === 'string' && parsed.project ? parsed.project : safeProjectId,
+        backupId,
+        status: typeof parsed.status === 'string' && parsed.status ? parsed.status : 'CREATED',
+        createdAt:
+          typeof parsed.createdAt === 'string' && parsed.createdAt
+            ? parsed.createdAt
+            : parseBackupFolderMeta(backupId, fallbackNow).createdAt,
+      };
+    }
+
+    const kv = parseKeyValueStdout(trimmed);
+    const backupId = validateBackupId(kv.BACKUP_ID ?? '');
+    const fallbackNow = new Date().toISOString();
+    return {
+      project: kv.PROJECT || safeProjectId,
+      backupId,
+      status: kv.STATUS || 'CREATED',
+      createdAt: parseBackupFolderMeta(backupId, fallbackNow).createdAt,
+    };
+  });
+}
+
+/**
+ * Atomically restores a project from a validated backup snapshot via transaction_manager.py.
+ */
+export async function runProjectRollback(
+  piRoot: string,
+  projectId: string,
+  backupId: string,
+  activeMutations: Set<string>,
+  config: PiScriptConfig = {}
+): Promise<RollbackResult> {
+  const safeProjectId = validateProjectIdArg(projectId);
+  const safeBackupId = validateBackupId(backupId);
+
+  return withProjectMutationLock(activeMutations, safeProjectId, async () => {
+    const stdout = await executePiScript(
+      piRoot,
+      'transaction_manager.py',
+      ['--root', piRoot, 'rollback', safeProjectId, '--backup-id', safeBackupId],
+      ROLLBACK_TIMEOUT_MS,
+      config
+    );
+
+    const trimmed = stdout.trim();
+    if (!trimmed) {
+      throw new PiScriptError(500, 'transaction_manager.py returned empty stdout on rollback');
+    }
+
+    if (trimmed.startsWith('{')) {
+      const parsed = parseJsonStdout<
+        Partial<RollbackResult> & { backup_id?: string; restored_files?: unknown }
+      >(trimmed, 'transaction_manager.py');
+      const rawId = parsed.backupId ?? parsed.backup_id ?? safeBackupId;
+      const chosenId = validateBackupId(rawId);
+      const rawRestored = parsed.restoredFiles ?? parsed.restored_files;
+      const restoredFiles = Array.isArray(rawRestored)
+        ? rawRestored.filter((item): item is string => typeof item === 'string')
+        : [];
+      return {
+        project: typeof parsed.project === 'string' && parsed.project ? parsed.project : safeProjectId,
+        backupId: chosenId,
+        restoredFiles,
+        committed: Boolean(parsed.committed),
+        rolledBackAt:
+          typeof parsed.rolledBackAt === 'string' && parsed.rolledBackAt
+            ? parsed.rolledBackAt
+            : new Date().toISOString(),
+      };
+    }
+
+    const kv = parseKeyValueStdout(trimmed);
+    const chosenId = validateBackupId(kv.BACKUP_ID || safeBackupId);
+    const committed = (kv.TRANSACTION || '').toUpperCase() === 'COMMITTED';
+    const rawCountOrList = kv.RESTORED_FILES ?? '';
+    let restoredFiles: string[] = [];
+    if (/^\d+$/.test(rawCountOrList)) {
+      const count = Math.min(Number(rawCountOrList), CANONICAL_REGISTRY_FILES.length);
+      restoredFiles = CANONICAL_REGISTRY_FILES.slice(0, count);
+    } else if (rawCountOrList) {
+      restoredFiles = rawCountOrList
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    } else if (committed) {
+      restoredFiles = [...CANONICAL_REGISTRY_FILES];
+    }
+
+    return {
+      project: kv.PROJECT || safeProjectId,
+      backupId: chosenId,
+      restoredFiles,
+      committed,
+      rolledBackAt: new Date().toISOString(),
+    };
+  });
+}
+
+/**
+ * Runs read-only reconciliation preview via project_scanner.py --reconcile --dry-run --json.
+ */
+export async function runReconcileDryRun(
+  piRoot: string,
+  projectId: string,
+  config: PiScriptConfig = {}
+): Promise<ReconcileReport> {
+  const safeProjectId = validateProjectIdArg(projectId);
+  const stdout = await executePiScript(
+    piRoot,
+    'project_scanner.py',
+    [safeProjectId, '--root', piRoot, '--reconcile', '--dry-run', '--json'],
+    RECONCILE_TIMEOUT_MS,
+    config
+  );
+  const report = parseScannerReport<ReconcileReport>(stdout, 'RECONCILE_DRY_RUN');
+  return {
+    ...report,
+    project: report.project || safeProjectId,
+  };
+}
+
+/**
+ * Runs mutating reconciliation via project_scanner.py --reconcile --apply --json under per-project lock.
+ */
+export async function runReconcileApply(
+  piRoot: string,
+  projectId: string,
+  pruneMissing: boolean,
+  activeMutations: Set<string>,
+  config: PiScriptConfig = {}
+): Promise<ReconcileReport> {
+  const safeProjectId = validateProjectIdArg(projectId);
+  return withProjectMutationLock(activeMutations, safeProjectId, async () => {
+    const args = [safeProjectId, '--root', piRoot, '--reconcile', '--apply'];
+    if (pruneMissing) {
+      args.push('--prune-missing');
+    }
+    args.push('--json');
+
+    const stdout = await executePiScript(
+      piRoot,
+      'project_scanner.py',
+      args,
+      RECONCILE_TIMEOUT_MS,
+      config
+    );
+    const report = parseScannerReport<ReconcileReport>(stdout, 'RECONCILE_APPLY');
+    return {
+      ...report,
+      project: report.project || safeProjectId,
+    };
+  });
 }
 
 /**
