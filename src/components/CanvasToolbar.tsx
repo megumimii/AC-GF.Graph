@@ -89,7 +89,7 @@ const SEARCH_BAR_STYLE: CSSProperties = {
 const KBD_HINT_STYLE: CSSProperties = {
   fontFamily: 'var(--font-mono)',
   fontSize: '10.5px',
-  color: 'var(--text-muted)',
+  color: 'var(--text-secondary)',
   backgroundColor: 'var(--bg-card)',
   border: '1px solid var(--border-subtle)',
   borderRadius: 'var(--radius-xs)',
@@ -306,7 +306,7 @@ export function CanvasToolbar({
               viewBox="0 0 16 16"
               fill="none"
               aria-hidden="true"
-              style={{ color: 'var(--text-muted)', flexShrink: 0 }}
+              style={{ color: 'var(--text-secondary)', flexShrink: 0 }}
             >
               <circle cx="7" cy="7" r="4.75" stroke="currentColor" strokeWidth="1.4" />
               <path
@@ -357,7 +357,7 @@ export function CanvasToolbar({
                 style={{
                   border: 'none',
                   background: 'transparent',
-                  color: 'var(--text-muted)',
+                  color: 'var(--text-secondary)',
                   cursor: 'pointer',
                   padding: '2px 4px',
                   fontSize: '12px',
@@ -394,7 +394,7 @@ export function CanvasToolbar({
                   style={{
                     padding: '10px 10px',
                     fontSize: '12px',
-                    color: 'var(--text-muted)',
+                    color: 'var(--text-secondary)',
                   }}
                 >
                   No matching nodes in registry.
@@ -468,7 +468,7 @@ export function CanvasToolbar({
                             style={{
                               fontFamily: 'var(--font-mono)',
                               fontSize: '11px',
-                              color: 'var(--text-muted)',
+                              color: '#8a90a2',
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap',
@@ -522,11 +522,10 @@ export function CanvasToolbar({
                   borderRadius: 'var(--radius-xs)',
                   backgroundColor: isHidden ? 'var(--bg-rail)' : 'var(--bg-panel)',
                   border: '1px solid var(--border-subtle)',
-                  color: isHidden ? 'var(--text-muted)' : 'var(--text-secondary)',
+                  color: isHidden ? '#8a90a2' : 'var(--text-secondary)',
                   fontSize: '11.5px',
                   fontWeight: 500,
                   cursor: 'pointer',
-                  opacity: isHidden ? 0.5 : 1,
                   transition: 'opacity 140ms ease, background-color 140ms ease',
                 }}
               >
@@ -538,10 +537,14 @@ export function CanvasToolbar({
                   }}
                   aria-hidden="true"
                 />
-                <span>{label}</span>
+                <span
+                  style={isHidden ? { textDecoration: 'line-through' } : undefined}
+                >
+                  {label}
+                </span>
                 <span
                   className="tabular-nums"
-                  style={{ fontSize: '11px', color: 'var(--text-muted)' }}
+                  style={{ fontSize: '11px', color: '#8a90a2' }}
                 >
                   {count}
                 </span>
