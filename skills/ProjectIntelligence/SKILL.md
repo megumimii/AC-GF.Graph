@@ -76,10 +76,19 @@ All scripts resolve the `ProjectIntelligence/` data root automatically regardles
    python "<PI_SCRIPTS>/registry_manager.py" search <ProjectID> all <keyword>
    ```
 2. **Implement the requested feature** in the project's source tree.
-3. **Register new records** (`register` with JSON `--data` or `--data-file`), supplying rich semantic `description`, `props`, `api_endpoints`, or `implementation_notes`.
-4. **Register relationships** (either directly inside the `--data` payload's relationship arrays or via `add-rel`); bidirectional reverse fields synchronize automatically.
-5. **Update affected existing records** if needed (e.g., notes or overrides).
-6. **Validate the registry:**
+3. **Add a leading metadata header** at the top of every newly created non-asset source/stylesheet file (within the first 40 lines, after any `#!` shebang or `'use client';`/`'use server';`/`'use strict';` directive) so `project_scanner.py` classifies and seeds it accurately:
+   ```ts
+   /*
+   @type: component
+   @description: Concise one-line summary of what this file does.
+   */
+   ```
+   - Supported comment styles: `/* ... */`, `<!-- ... -->`, `//`, or `#`.
+   - Required `@type:` value (must match `scanner_config.type_map`): `page`, `component`, `hook`, `utility`, `context`, `service`, `middleware`, `route`, `controller`, `model`, `config`, `style`, or `other`.
+4. **Register new records** (`register` with JSON `--data` or `--data-file`), supplying rich semantic `description`, `props`, `api_endpoints`, or `implementation_notes`.
+5. **Register relationships** (either directly inside the `--data` payload's relationship arrays or via `add-rel`); bidirectional reverse fields synchronize automatically.
+6. **Update affected existing records** if needed (e.g., notes or overrides).
+7. **Validate the registry:**
    ```bash
    python "<PI_SCRIPTS>/registry_manager.py" validate <ProjectID>
    ```

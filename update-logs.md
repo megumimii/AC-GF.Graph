@@ -114,4 +114,5 @@
 
 ## 2026-12-18 — Bundled `ProjectIntelligence` Skill in Repository (`skills/ProjectIntelligence/`)
 - **Added `skills/ProjectIntelligence/`**: Copied the `ProjectIntelligence` skill (`SKILL.md`, `README.md`, `update-logs.md`, `scripts/*.py`, and `tests/test_project_scanner.py`) into the repository (excluding local runtime `Project/`, `backups/`, and `__pycache__/` directories) so it can be tracked and committed alongside `AG-CF.Graph`.
+- **Enforced `@type:` / `@description:` File Headers in `SKILL.md`**: Updated both `skills/ProjectIntelligence/SKILL.md` and `~/.gemini/config/skills/ProjectIntelligence/SKILL.md` (*"3. Creating New Code"*) to require a leading `@type:` / `@description:` metadata header on newly created non-asset source and stylesheet files.
 - **Verification**: Ran `python -B -m unittest discover -s "skills/ProjectIntelligence/tests" -v` (`12/12` tests passing).
