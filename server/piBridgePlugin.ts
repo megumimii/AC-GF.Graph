@@ -11,13 +11,25 @@ import type {
   ProjectRegistryBundle,
   ProjectSummary,
 } from '../src/types/registry';
+import {
+  PiScriptError,
+  type PiProcessRunner,
+  type PiScriptConfig,
+  readOperationsLog,
+  runDriftScan,
+  runIncrementalScan,
+  runValidation,
+} from './piScripts';
+import { PROJECT_ID_PATTERN, setupPiWatcher } from './piWatcher';
 
 export interface PiBridgePluginOptions {
   piRoot?: string;
   onShutdown?: () => void;
+  watchDebounceMs?: number;
+  pythonExecutable?: string;
+  scriptsDir?: string;
+  scriptRunner?: PiProcessRunner;
 }
-
-const PROJECT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
 const COLLECTION_CATEGORIES: readonly CollectionCategory[] = [
   'pages',
@@ -79,6 +91,15 @@ async function isDirectory(targetPath: string): Promise<boolean> {
   try {
     const stat = await fs.stat(targetPath);
     return stat.isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+async function isFile(targetPath: string): Promise<boolean> {
+  try {
+    const stat = await fs.stat(targetPath);
+    return stat.isFile();
   } catch {
     return false;
   }
@@ -228,7 +249,17 @@ export function piBridgePlugin(options: PiBridgePluginOptions = {}): Plugin {
 
   return {
     name: 'ag-cf-pi-bridge',
-    configureServer(server: ViteDevServer) {
+    async configureServer(server: ViteDevServer) {
+      const scriptConfig: PiScriptConfig = {
+        pythonExecutable: options.pythonExecutable,
+        scriptsDir: options.scriptsDir,
+        runner: options.scriptRunner,
+      };
+      const activeScans = new Set<string>();
+      const watcher = setupPiWatcher(server, () => resolvePiRoot(options.piRoot), {
+        watchDebounceMs: options.watchDebounceMs,
+      });
+
       server.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next) => {
         const rawUrl = req.url ?? '/';
         const pathname = rawUrl.split('?')[0];
@@ -248,6 +279,7 @@ export function piBridgePlugin(options: PiBridgePluginOptions = {}): Plugin {
               sendJson(res, 405, { error: 'Method Not Allowed' });
               return;
             }
+            await watcher.ensureWatching();
             const hasProjectsDir = await isDirectory(projectsRoot);
             sendJson(res, 200, { ok: true, piRoot, hasProjectsDir });
             return;
@@ -258,29 +290,99 @@ export function piBridgePlugin(options: PiBridgePluginOptions = {}): Plugin {
               sendJson(res, 405, { error: 'Method Not Allowed' });
               return;
             }
+            await watcher.ensureWatching();
             const projects = await listProjects(projectsRoot);
             sendJson(res, 200, { projects });
             return;
           }
 
-          const registryMatch = pathname.match(/^\/__pi\/projects\/(.*)\/registries$/);
-          if (registryMatch) {
+          if (pathname === '/__pi/operations') {
             if (method !== 'GET') {
               sendJson(res, 405, { error: 'Method Not Allowed' });
               return;
             }
-            const rawProjectId = registryMatch[1];
+            if (!isLocalhostHost(req.headers.host)) {
+              sendJson(res, 403, { error: 'Localhost request required' });
+              return;
+            }
+
+            const parsedUrl = new URL(rawUrl, 'http://127.0.0.1');
+            const rawProject = parsedUrl.searchParams.get('project');
+            if (
+              rawProject !== null &&
+              rawProject !== '' &&
+              (!PROJECT_ID_PATTERN.test(rawProject) || rawProject === '.' || rawProject === '..')
+            ) {
+              sendJson(res, 400, { error: 'Invalid project ID' });
+              return;
+            }
+
+            const rawLimit = parsedUrl.searchParams.get('limit');
+            const limit =
+              rawLimit !== null && rawLimit.trim() !== '' ? Number(rawLimit) : undefined;
+            const operations = await readOperationsLog(piRoot, {
+              projectId: rawProject || undefined,
+              limit,
+            });
+            sendJson(res, 200, { operations });
+            return;
+          }
+
+          const projectActionMatch = pathname.match(
+            /^\/__pi\/projects\/(.*)\/(registries|validate|drift|scan)$/
+          );
+          if (projectActionMatch) {
+            const [, rawProjectId, action] = projectActionMatch;
+            const expectedMethod = action === 'scan' ? 'POST' : 'GET';
+            if (method !== expectedMethod) {
+              sendJson(res, 405, { error: 'Method Not Allowed' });
+              return;
+            }
+            if (!isLocalhostHost(req.headers.host)) {
+              sendJson(res, 403, { error: 'Localhost request required' });
+              return;
+            }
+            if (action === 'scan' && req.headers['x-ag-action'] !== 'scan') {
+              sendJson(res, 403, { error: 'Confirmed X-AG-Action: scan header required' });
+              return;
+            }
+
             const projectDir = resolveSafeProjectDir(projectsRoot, rawProjectId);
             if (!projectDir) {
               sendJson(res, 400, { error: 'Invalid project ID' });
               return;
             }
-            const bundle = await loadProjectBundle(projectDir, decodeURIComponent(rawProjectId));
-            if (!bundle) {
+
+            const projectId = decodeURIComponent(rawProjectId);
+            if (action === 'registries') {
+              const bundle = await loadProjectBundle(projectDir, projectId);
+              if (!bundle) {
+                sendJson(res, 404, { error: 'Project not found' });
+                return;
+              }
+              sendJson(res, 200, bundle);
+              return;
+            }
+
+            if (!(await isFile(path.join(projectDir, 'project_info.json')))) {
               sendJson(res, 404, { error: 'Project not found' });
               return;
             }
-            sendJson(res, 200, bundle);
+
+            if (action === 'validate') {
+              const report = await runValidation(piRoot, projectId, scriptConfig);
+              sendJson(res, 200, report);
+              return;
+            }
+
+            if (action === 'drift') {
+              const report = await runDriftScan(piRoot, projectId, scriptConfig);
+              sendJson(res, 200, report);
+              return;
+            }
+
+            const report = await runIncrementalScan(piRoot, projectId, activeScans, scriptConfig);
+            sendJson(res, 200, report);
             return;
           }
 
@@ -301,6 +403,7 @@ export function piBridgePlugin(options: PiBridgePluginOptions = {}): Plugin {
 
             if (!shutdownScheduled) {
               shutdownScheduled = true;
+              watcher.dispose();
               setTimeout(() => {
                 if (options.onShutdown) {
                   options.onShutdown();
@@ -323,10 +426,16 @@ export function piBridgePlugin(options: PiBridgePluginOptions = {}): Plugin {
 
           sendJson(res, 404, { error: 'Unknown bridge endpoint' });
         } catch (err) {
+          if (err instanceof PiScriptError) {
+            sendJson(res, err.statusCode, { error: err.message });
+            return;
+          }
           const message = err instanceof Error ? err.message : 'Internal bridge error';
           sendJson(res, 500, { error: message });
         }
       });
+
+      await watcher.ensureWatching();
     },
   };
 }
