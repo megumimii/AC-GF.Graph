@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17T11:12:00+08:00
+updated: 2026-12-17T11:36:00+08:00
 ---
 
 # Project State
@@ -7,17 +7,17 @@ updated: 2026-12-17T11:12:00+08:00
 ## Current Position
 
 **Milestone:** v1.0 — AG-CF.Graph Companion App
-**Phase:** 4 - Emergency Rollback, Agent Workflows, `.md`/`.txt` Import/Export & Python Scanner Enhancements
-**Status:** Ready for execution
-**Plan:** 5 plans created across 3 waves (`1-PLAN.md`–`5-PLAN.md`)
+**Phase:** 4 - Emergency Rollback, Agent Workflows, `.md`/`.txt` Import/Export & Python Scanner Enhancements (Completed & Verified)
+**Status:** Verified (16/16 must-haves PASS — see `.gsd/phases/4/VERIFICATION.md`)
+**Plan:** All 5 plans complete (`1-PLAN.md`–`5-PLAN.md` across 3 waves)
 
 ## Last Action
 
-Completed `/plan 4`: audited `ProjectIntelligence/scripts/` against the Phase 4 Python scanner specification (identifying 6 genuine gaps without duplicating existing modules), documented `.md`/`.txt` round-trip & read-only snapshot schemas in `.gsd/phases/4/RESEARCH.md`, updated `ROADMAP.md` & `REQUIREMENTS.md` (`REQ-14`), and created 5 atomic plans across 3 waves.
+Completed `/execute 4` across all 3 waves (`4.1` + `4.2` + `4.3` → `4.4` → `4.5`) and independently verified 16/16 must-haves via `gsd-verifier` (`.gsd/phases/4/VERIFICATION.md`).
 
 ## Next Steps
 
-1. `/execute 4` — run all 5 Phase 4 plans (`4.1`, `4.2`, `4.3` in wave 1 → `4.4` in wave 2 → `4.5` in wave 3).
+1. Run `/plan 5` to plan Phase 5 (UI Craft Audit `anti-ui-slop` / `impeccable`, 2,000+ circular-node scale verification, Windows launcher/shutdown verification, and release polish).
 
 ## Active Decisions
 
@@ -40,8 +40,8 @@ None.
 
 ## Concerns
 
-None. (`.md`/`.txt` schema and ProjectIntelligence scanner scope resolved in `.gsd/phases/4/RESEARCH.md`.)
+None.
 
 ## Session Context
 
-Phase 1 (`8579557`, 8/8 verified), Phase 2 (`42fd595`, 9/9 verified), and Phase 3 (16/16 verified) are complete. Phase 4 is planned (`1-PLAN.md`–`5-PLAN.md` across 3 waves) and ready for `/execute 4`.
+Phase 1 (`8579557`, 8/8 verified), Phase 2 (`42fd595`, 9/9 verified), Phase 3 (16/16 verified), and Phase 4 (16/16 verified) are complete. Ready for `/plan 5`.
