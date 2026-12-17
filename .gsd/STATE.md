@@ -1,23 +1,23 @@
 ---
-updated: 2026-12-17T23:12:00+08:00
+updated: 2026-12-17T23:36:00+08:00
 ---
 
 # Project State
 
 ## Current Position
 
-**Milestone:** v1.0 — AG-CF.Graph Companion App
-**Phase:** 5 - UI Craft Audit (`anti-ui-slop` / `impeccable`), Scale Verification & Release Polish
-**Status:** Gaps Found (8/9 must-haves PASS — see `.gsd/phases/5/VERIFICATION.md`)
-**Plan:** `1-PLAN.md`–`3-PLAN.md` complete; gap-closure `4-PLAN.md` ready
+**Milestone:** v1.0 — AG-CF.Graph Companion App (Complete)
+**Phase:** 5 - UI Craft Audit (`anti-ui-slop` / `impeccable`), Scale Verification & Release Polish (Completed & Verified)
+**Status:** Verified (9/9 must-haves PASS — see `.gsd/phases/5/VERIFICATION.md`)
+**Plan:** All 4 plans complete (`1-PLAN.md`–`4-PLAN.md` across 3 waves)
 
 ## Last Action
 
-Executed Phase 5 Waves 1–2 (`5.1`, `5.2`, `5.3`) and ran independent `gsd-verifier`: `8/9` must-haves passed, with 1 WCAG AA `[low-contrast]` gap flagged by live `impeccable detect` (`3.0:1–3.9:1 < 4.5:1` on `--text-muted` selectors in `src/styles/workbench.css`). Gap-closure plan `.gsd/phases/5/4-PLAN.md` created.
+Executed Phase 5 gap-closure Plan `5.4` (`4-PLAN.md`, fixing WCAG AA contrast across `--text-muted` selectors in `src/styles/workbench.css` and `src/components/CanvasToolbar.tsx`) and independently re-verified `9/9` must-haves (`PASS`) via `gsd-verifier` (`.gsd/phases/5/VERIFICATION.md`), including live `impeccable detect` scans at `1440×900` and `1024×768` (`0` violations).
 
 ## Next Steps
 
-1. `/execute 5 --gaps-only` — execute `.gsd/phases/5/4-PLAN.md` to fix WCAG AA contrast findings and re-verify Phase 5.
+1. Milestone v1.0 is complete and verified — double-click `Launch-AG-CF-Graph.bat` or run `npm run dev` to launch `AG-CF.Graph`.
 
 ## Active Decisions
 
@@ -41,8 +41,8 @@ None.
 
 ## Concerns
 
-- Live `impeccable detect` flagged WCAG AA `[low-contrast]` violations (`3.0:1–3.9:1 < 4.5:1`) on `--text-muted` selectors — addressed by `.gsd/phases/5/4-PLAN.md`.
+None.
 
 ## Session Context
 
-Phases 1–4 complete and verified. Phase 5 executed `3/3` plans (`8/9` must-haves PASS); run `/execute 5 --gaps-only` to close the single WCAG AA contrast gap and finish Milestone v1.0.
+All 5 phases of Milestone v1.0 (`AG-CF.Graph`) are complete and verified (`Phase 1`: `8/8`, `Phase 2`: `9/9`, `Phase 3`: `16/16`, `Phase 4`: `16/16`, `Phase 5`: `9/9`).

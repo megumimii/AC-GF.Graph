@@ -1,6 +1,6 @@
 # ROADMAP.md
 
-> **Current Phase**: Phase 4 — Complete (Ready for Phase 5)
+> **Current Phase**: Phase 5 — Complete (Milestone v1.0 Complete)
 > **Milestone**: v1.0 — AG-CF.Graph Companion App
 
 ## Must-Haves (from SPEC)
@@ -11,7 +11,7 @@
 - [x] Client-side Blast Radius Explorer, CSS Cascade Lens, Health/Drift overlay, & Level 1–4 Inspector (Level 1–4 Inspector complete in Phase 2; Lenses & Health/Drift complete in Phase 3)
 - [x] Backup manager + Emergency Rollback with client-side pre-rollback Diff Summary & confirmation modal (`transaction_manager.py`)
 - [x] Import & Export Project Registry files as `.md` or `.txt`
-- [ ] UI aligned with `.gsd/DESIGN.md` + `anti-ui-slop` / `impeccable` (`Operate` mode) review
+- [x] UI aligned with `.gsd/DESIGN.md` + `anti-ui-slop` / `impeccable` (`Operate` mode) review
 
 ## Phases
 
@@ -36,6 +36,6 @@
 **Requirements**: REQ-10, REQ-11, REQ-12, REQ-14
 
 ### Phase 5: UI Craft Audit (`anti-ui-slop` / `impeccable`), Scale Verification & Release Polish
-**Status**: ⬜ Not Started
+**Status**: ✅ Complete (Verified 9/9 must-haves — see `.gsd/phases/5/VERIFICATION.md`)
 **Objective**: Audit UI against `anti-ui-slop` and `impeccable` standards, refactor/simplify per `ponytail` principles, run 2,000+ circular-node stress tests, verify launcher/shutdown end-to-end on Windows, and finalize documentation and `update-logs.md`.
 **Requirements**: REQ-13
