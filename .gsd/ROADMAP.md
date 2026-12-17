@@ -30,10 +30,10 @@
 **Objective**: Add Vite Chokidar + WebSocket real-time streaming for `ProjectIntelligence/Project/` and `backups/operations.log`, live Agent Operations Log drawer, on-demand Validate & Incremental Scan triggers with canvas health overlays, client-side Blast Radius / Impact Explorer, and CSS Cascade Lens.
 **Requirements**: REQ-05, REQ-06, REQ-07, REQ-08
 
-### Phase 4: Emergency Rollback (Client-Side Diff + CLI Restore), Agent Workflows & `.md`/`.txt` Import/Export
+### Phase 4: Emergency Rollback (Client-Side Diff + CLI Restore), Agent Workflows, `.md`/`.txt` Import/Export & Python Scanner Gaps
 **Status**: ⬜ Not Started
-**Objective**: Implement the Backup & Emergency Rollback Manager with structured client-side pre-rollback diff summaries and confirmation modal (`transaction_manager.py`), Copy-Context-for-Agent (`batch-get`), Jump-to-Code IDE links, and Project Registry `.md`/`.txt` import & export.
-**Requirements**: REQ-10, REQ-11, REQ-12
+**Objective**: Close the 6 remaining Python scanner gaps in `ProjectIntelligence/scripts/` (`@type`/`@description` header classification, deterministic registration order, `--reconcile --dry-run`/`--apply` with stale-edge pruning, broken local imports & circular dependency detection, cross-file CSS classname/dynamic analysis, and compact `context` retrieval), and build the `AG-CF.Graph` Backup & Emergency Rollback Manager with client-side pre-rollback diff summaries (`transaction_manager.py`), Reconcile Dry-Run/Apply controls, Copy-Context-for-Agent (`batch-get`), Jump-to-Code IDE links, and Project Registry `.md`/`.txt` import & export.
+**Requirements**: REQ-10, REQ-11, REQ-12, REQ-14
 
 ### Phase 5: UI Craft Audit (`anti-ui-slop` / `impeccable`), Scale Verification & Release Polish
 **Status**: ⬜ Not Started

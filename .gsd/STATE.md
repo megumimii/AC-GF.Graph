@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17T09:56:00+08:00
+updated: 2026-12-17T11:12:00+08:00
 ---
 
 # Project State
@@ -7,18 +7,17 @@ updated: 2026-12-17T09:56:00+08:00
 ## Current Position
 
 **Milestone:** v1.0 — AG-CF.Graph Companion App
-**Phase:** 3 - Real-Time Registry Watcher, Health/Drift & Client-Side Diagnostic Lenses (Completed & Verified)
-**Status:** Verified (16/16 must-haves PASS — see `.gsd/phases/3/VERIFICATION.md`)
-**Plan:** All 5 plans complete (`1-PLAN.md`–`5-PLAN.md` across 4 waves)
+**Phase:** 4 - Emergency Rollback, Agent Workflows, `.md`/`.txt` Import/Export & Python Scanner Enhancements
+**Status:** Ready for execution
+**Plan:** 5 plans created across 3 waves (`1-PLAN.md`–`5-PLAN.md`)
 
 ## Last Action
 
-Completed `/execute 3` across all 4 waves (`1-PLAN.md` → `2-PLAN.md` + `3-PLAN.md` → `4-PLAN.md` → `5-PLAN.md`, 15/15 tasks committed) and independently verified 16/16 must-haves via `gsd-verifier` (`.gsd/phases/3/VERIFICATION.md`).
+Completed `/plan 4`: audited `ProjectIntelligence/scripts/` against the Phase 4 Python scanner specification (identifying 6 genuine gaps without duplicating existing modules), documented `.md`/`.txt` round-trip & read-only snapshot schemas in `.gsd/phases/4/RESEARCH.md`, updated `ROADMAP.md` & `REQUIREMENTS.md` (`REQ-14`), and created 5 atomic plans across 3 waves.
 
 ## Next Steps
 
-1. Run `/discuss-phase 4` or `/plan 4` to clarify `.md`/`.txt` Import/Export schema and plan Phase 4 (Emergency Rollback, Agent Workflows & `.md`/`.txt` Import/Export).
-2. Optional: live-test watcher refreshes, Health/Drift scans, Blast Radius, and CSS Cascade Lens in the browser (`Launch-AG-CF-Graph.bat`).
+1. `/execute 4` — run all 5 Phase 4 plans (`4.1`, `4.2`, `4.3` in wave 1 → `4.4` in wave 2 → `4.5` in wave 3).
 
 ## Active Decisions
 
@@ -32,6 +31,8 @@ Completed `/execute 3` across all 4 waves (`1-PLAN.md` → `2-PLAN.md` + `3-PLAN
 | Real-Time Watch | Option 1: Continuous watch on `ProjectIntelligence/`, on-demand/debounced drift scan on target repos | 2026-12-17 | Phase 3 |
 | Rollback UX | Client-side pre-rollback diff summary + confirmation modal invoking `transaction_manager.py rollback` | 2026-12-17 | Phase 4 |
 | Quality & Coding Skills | `ponytail` (simple code), `anti-ui-slop` & `impeccable` (`Operate` mode) | 2026-12-17 | Phase 1–5 |
+| Python Scanner Integration | Extend existing `ProjectIntelligence/scripts/` (`project_scanner.py`, `transaction_manager.py`, `dependency_analyzer.py`, `registry_validator.py`) for the 6 missing capabilities rather than creating duplicate `scanner/` + `registry/` trees | 2026-12-17 | Phase 4 (`4.1`) |
+| `.md` / `.txt` Portability | Human-readable structured sections + embedded v1 JSON block (`mode: 'exact'`) with fallback deterministic section parser (`mode: 'parsed'`) opening in strictly read-only Imported Snapshot mode | 2026-12-17 | Phase 4 (`4.3`–`4.5`) |
 
 ## Blockers
 
@@ -39,8 +40,8 @@ None.
 
 ## Concerns
 
-- `.md`/`.txt` Registry Import/Export exact schema and round-trip behavior should be clarified in `/discuss-phase 4`.
+None. (`.md`/`.txt` schema and ProjectIntelligence scanner scope resolved in `.gsd/phases/4/RESEARCH.md`.)
 
 ## Session Context
 
-Phase 1 (`8579557`, 8/8 verified), Phase 2 (`42fd595`, 9/9 verified), and Phase 3 (16/16 verified) are complete. Ready to plan Phase 4 (`Emergency Rollback, Agent Workflows & .md/.txt Import/Export`).
+Phase 1 (`8579557`, 8/8 verified), Phase 2 (`42fd595`, 9/9 verified), and Phase 3 (16/16 verified) are complete. Phase 4 is planned (`1-PLAN.md`–`5-PLAN.md` across 3 waves) and ready for `/execute 4`.
