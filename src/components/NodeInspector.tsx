@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 import { CATEGORY_HEX } from '../lib/graphLayout';
-import { HEALTH_STATUS_HEX } from '../lib/healthOverlay';
 import {
   projectNodeInspector,
   type InspectorRelation,
@@ -37,13 +36,6 @@ const CATEGORY_LABELS: Record<NodeCategory, string> = {
   stylesheets: 'Stylesheet',
   assets: 'Asset',
   external: 'External',
-};
-
-const FILE_STATUS_COLOR: Record<FileStatus, string> = {
-  valid: 'var(--status-valid)',
-  unverified: 'var(--status-stale)',
-  missing: 'var(--status-missing)',
-  virtual: 'var(--status-virtual)',
 };
 
 const FILE_STATUS_LABEL: Record<FileStatus, string> = {
@@ -346,26 +338,20 @@ export function NodeInspector({
 
         <div className="ag-inspector-badges">
           <span className="ag-inspector-badge">{CATEGORY_LABELS[level1.category]}</span>
-          <span className="ag-inspector-status" title={FILE_STATUS_LABEL[level1.fileStatus]}>
-            <span
-              className="ag-dot"
-              style={{ backgroundColor: FILE_STATUS_COLOR[level1.fileStatus] }}
-              aria-hidden="true"
-            />
-            <span>{level1.fileStatus}</span>
+          <span
+            className="ag-status-badge"
+            data-status={level1.fileStatus === 'unverified' ? 'stale' : level1.fileStatus}
+            title={FILE_STATUS_LABEL[level1.fileStatus]}
+          >
+            {level1.fileStatus}
           </span>
           {healthSummary ? (
             <span
-              className="ag-inspector-status ag-inspector-health-badge"
-              data-health={healthSummary.status}
+              className="ag-status-badge"
+              data-status={healthSummary.status}
               title={HEALTH_STATUS_LABEL[healthSummary.status]}
             >
-              <span
-                className="ag-dot"
-                style={{ backgroundColor: HEALTH_STATUS_HEX[healthSummary.status] }}
-                aria-hidden="true"
-              />
-              <span>health: {healthSummary.status}</span>
+              health: {healthSummary.status}
             </span>
           ) : null}
           {level1.autoDiscovered ? (
@@ -548,7 +534,15 @@ export function NodeInspector({
                     <ul className="ag-inspector-issue-list">
                       {diagnostics.map((issue) => (
                         <li key={issue.key} className="ag-inspector-issue-item">
-                          <span className="ag-diag-badge" data-type={issue.dataType}>
+                          <span
+                            className="ag-status-badge ag-diag-status"
+                            data-status={
+                              issue.dataType === 'missing_file' ||
+                              issue.dataType === 'broken_reference'
+                                ? 'missing'
+                                : issue.dataType
+                            }
+                          >
                             {issue.badge}
                           </span>
                           <span className="ag-inspector-issue-msg">{issue.message}</span>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { HEALTH_STATUS_HEX, type HealthTelemetryResult } from '../lib/healthOverlay';
+import type { HealthTelemetryResult } from '../lib/healthOverlay';
 import type {
   DriftScanReport,
   HealthIssueItem,
@@ -69,24 +69,26 @@ function pickLatestCheckedAt(
   return driftMs > valMs ? driftTs : valTs;
 }
 
-function getIssueDotColor(item: HealthIssueItem): string {
-  if (item.severity === 'error') return HEALTH_STATUS_HEX.missing;
+function getIssueStatusTone(item: HealthIssueItem): 'missing' | 'stale' | 'orphan' {
+  if (item.severity === 'error') return 'missing';
   if (item.source === 'orphan' || item.code === 'ORPHAN_NODE') {
-    return HEALTH_STATUS_HEX.orphan;
+    return 'orphan';
   }
-  return HEALTH_STATUS_HEX.stale;
+  return 'stale';
 }
 
-function getOperationDotColor(status: string): string {
+function getOperationStatusTone(
+  status: string
+): 'valid' | 'stale' | 'missing' | 'virtual' {
   switch (status.toUpperCase()) {
     case 'COMMITTED':
-      return HEALTH_STATUS_HEX.valid;
+      return 'valid';
     case 'ROLLED_BACK':
-      return HEALTH_STATUS_HEX.stale;
+      return 'stale';
     case 'FAILED':
-      return HEALTH_STATUS_HEX.missing;
+      return 'missing';
     default:
-      return HEALTH_STATUS_HEX.orphan;
+      return 'virtual';
   }
 }
 
@@ -331,11 +333,9 @@ export function TelemetryDrawer({
             {filteredIssues.length === 0 ? (
               health.queue.length === 0 ? (
                 <div className="ag-clean-health">
-                  <span
-                    className="ag-dot"
-                    style={{ backgroundColor: HEALTH_STATUS_HEX.valid }}
-                    aria-hidden="true"
-                  />
+                  <span className="ag-status-badge" data-status="valid">
+                    Clean
+                  </span>
                   <span>All checks clean</span>
                 </div>
               ) : (
@@ -350,11 +350,11 @@ export function TelemetryDrawer({
                   return (
                     <li key={item.id} className="ag-issue-row">
                       <span
-                        className="ag-dot"
-                        style={{ backgroundColor: getIssueDotColor(item) }}
-                        aria-hidden="true"
-                      />
-                      <code className="ag-inline-code">{item.code}</code>
+                        className="ag-status-badge ag-status-badge-mono"
+                        data-status={getIssueStatusTone(item)}
+                      >
+                        {item.code}
+                      </span>
                       <span className="ag-inspector-badge">{item.source}</span>
 
                       <div className="ag-issue-content">
@@ -430,10 +430,11 @@ export function TelemetryDrawer({
                   >
                     <div className="ag-ops-main">
                       <span
-                        className="ag-dot"
-                        style={{ backgroundColor: getOperationDotColor(entry.status) }}
-                        aria-hidden="true"
-                      />
+                        className="ag-status-badge"
+                        data-status={getOperationStatusTone(entry.status)}
+                      >
+                        {entry.status}
+                      </span>
                       <span
                         className="ag-ops-time tabular-nums"
                         title={entry.timestamp}
@@ -441,7 +442,6 @@ export function TelemetryDrawer({
                         {formatLocalTimestamp(entry.timestamp)}
                       </span>
                       <code className="ag-inline-code">{entry.operation}</code>
-                      <span className="ag-inspector-badge">{entry.status}</span>
                       <span className="ag-inspector-badge">{entry.project}</span>
                       {entry.details ? (
                         <span className="ag-ops-details">{entry.details}</span>

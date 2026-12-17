@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
+import overviewHeaderBg from '../assets/overview-header-bg.jpg';
 import type { NodeCategory, NormalizedGraph, ProjectSummary } from '../types/registry';
 
 interface ProjectOverviewProps {
@@ -53,10 +54,12 @@ export function ProjectOverview({
 
   if (error) {
     return (
-      <section className="ag-workspace">
-        <div className="ag-panel ag-status-panel" role="alert">
+      <section className="ag-workspace ag-workspace-padded">
+        <div className="ag-status-block" role="alert">
           <div className="ag-status-header">
-            <span className="ag-dot-lg" style={{ backgroundColor: 'var(--status-missing)' }} />
+            <span className="ag-status-badge" data-status="missing">
+              Error
+            </span>
             <h1 className="ag-heading">Registry Bridge Error</h1>
           </div>
           <p className="ag-prose">{error}</p>
@@ -72,11 +75,11 @@ export function ProjectOverview({
 
   if (isLoading && !graph && projects.length === 0) {
     return (
-      <section className="ag-workspace" aria-busy="true" aria-label="Loading registries">
-        <div className="ag-skeleton-card" />
-        <div className="ag-overview-grid">
-          <div className="ag-skeleton-panel" />
-          <div className="ag-skeleton-panel" />
+      <section className="ag-workspace ag-overview-page" aria-busy="true" aria-label="Loading registries">
+        <div className="ag-skeleton-hero" />
+        <div className="ag-overview-split">
+          <div className="ag-skeleton-pane" />
+          <div className="ag-skeleton-pane" />
         </div>
       </section>
     );
@@ -128,8 +131,8 @@ export function ProjectOverview({
 
   if (!graph || !selectedSummary) {
     return (
-      <section className="ag-workspace" aria-busy="true">
-        <div className="ag-skeleton-card" />
+      <section className="ag-workspace ag-overview-page" aria-busy="true">
+        <div className="ag-skeleton-hero" />
       </section>
     );
   }
@@ -140,31 +143,40 @@ export function ProjectOverview({
     ...CATEGORY_META.map((item) => stats.byCategory[item.key] ?? 0)
   );
   const techTags = [...projectInfo.languages, ...projectInfo.frameworks].filter(Boolean);
+  const heroStyle: CSSProperties = {
+    backgroundImage: `linear-gradient(90deg, var(--bg-rail) 0%, var(--bg-rail) 34%, rgba(14, 16, 20, 0.86) 54%, rgba(14, 16, 20, 0.42) 78%, rgba(14, 16, 20, 0.18) 100%), url(${overviewHeaderBg})`,
+  };
 
   return (
-    <section className="ag-workspace">
-      <article className="ag-card-primary">
-        <div className="ag-summary-top">
+    <section className="ag-overview-page">
+      <header className="ag-overview-hero" style={heroStyle}>
+        <div className="ag-overview-hero-top">
           <div className="ag-summary-title-block">
             <div className="ag-summary-title-row">
-              <h1 className="ag-heading">{projectInfo.name}</h1>
+              <h1 className="ag-heading ag-overview-heading">{projectInfo.name}</h1>
               <code className="ag-id-chip">{projectInfo.id}</code>
+              <span
+                className="ag-status-badge"
+                data-status={stats.issueCount > 0 ? 'missing' : 'valid'}
+              >
+                {stats.issueCount > 0 ? `${stats.issueCount} issues` : 'Healthy'}
+              </span>
             </div>
             <p className="ag-prose">
               {projectInfo.description || 'No project architectural description recorded yet.'}
             </p>
           </div>
 
-          <dl className="ag-summary-metrics tabular-nums">
-            <div className="ag-metric-cell">
+          <dl className="ag-hero-metrics tabular-nums" aria-label="Project summary counts">
+            <div className="ag-hero-metric">
               <dt>Nodes</dt>
               <dd>{stats.nodeCount}</dd>
             </div>
-            <div className="ag-metric-cell">
+            <div className="ag-hero-metric">
               <dt>Edges</dt>
               <dd>{stats.edgeCount}</dd>
             </div>
-            <div className="ag-metric-cell">
+            <div className="ag-hero-metric">
               <dt>Issues</dt>
               <dd
                 style={{
@@ -178,7 +190,7 @@ export function ProjectOverview({
           </dl>
         </div>
 
-        <div className="ag-summary-meta">
+        <div className="ag-overview-hero-meta">
           <div className="ag-meta-item">
             <span className="ag-meta-label">Root</span>
             <code className="ag-inline-code">{projectInfo.root_path || 'Unspecified'}</code>
@@ -199,11 +211,14 @@ export function ProjectOverview({
             </div>
           ) : null}
         </div>
-      </article>
+      </header>
 
-      <div className="ag-overview-grid">
-        <section className="ag-panel" aria-labelledby="category-breakdown-heading">
-          <div className="ag-panel-header">
+      <div className="ag-overview-split">
+        <section
+          className="ag-overview-pane ag-overview-pane-breakdown"
+          aria-labelledby="category-breakdown-heading"
+        >
+          <div className="ag-pane-header">
             <h2 id="category-breakdown-heading" className="ag-panel-title">
               Registry Node Breakdown
             </h2>
@@ -237,8 +252,11 @@ export function ProjectOverview({
           </ul>
         </section>
 
-        <section className="ag-panel" aria-labelledby="diagnostics-heading">
-          <div className="ag-panel-header">
+        <section
+          className="ag-overview-pane ag-overview-pane-diagnostics"
+          aria-labelledby="diagnostics-heading"
+        >
+          <div className="ag-pane-header">
             <h2 id="diagnostics-heading" className="ag-panel-title">
               Canonical Health &amp; Diagnostics
             </h2>
@@ -250,11 +268,9 @@ export function ProjectOverview({
 
           {issues.length === 0 ? (
             <div className="ag-clean-health">
-              <span
-                className="ag-node-circle"
-                style={{ backgroundColor: 'var(--status-valid)' }}
-                aria-hidden="true"
-              />
+              <span className="ag-status-badge" data-status="valid">
+                Healthy
+              </span>
               <span>
                 All {stats.nodeCount} nodes and {stats.edgeCount} deduplicated edges resolved cleanly.
               </span>
@@ -267,8 +283,8 @@ export function ProjectOverview({
                   className="ag-diag-item"
                 >
                   <span
-                    className="ag-diag-badge"
-                    data-type={issue.type}
+                    className="ag-status-badge ag-diag-status"
+                    data-status="missing"
                   >
                     {issue.type === 'missing_file' ? 'missing' : 'broken ref'}
                   </span>

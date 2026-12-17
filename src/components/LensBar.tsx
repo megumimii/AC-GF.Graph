@@ -1,4 +1,4 @@
-import { HEALTH_STATUS_HEX, type HealthCounts } from '../lib/healthOverlay';
+import type { HealthCounts } from '../lib/healthOverlay';
 import type { GraphLensMode } from '../types/telemetry';
 
 export interface LensBarProps {
@@ -43,12 +43,11 @@ const LENS_OPTIONS: ReadonlyArray<{
 const HEALTH_LEGEND: ReadonlyArray<{
   key: 'missing' | 'stale' | 'orphan' | 'valid';
   label: string;
-  color: string;
 }> = [
-  { key: 'missing', label: 'missing', color: HEALTH_STATUS_HEX.missing },
-  { key: 'stale', label: 'stale', color: HEALTH_STATUS_HEX.stale },
-  { key: 'orphan', label: 'orphan', color: HEALTH_STATUS_HEX.orphan },
-  { key: 'valid', label: 'valid', color: HEALTH_STATUS_HEX.valid },
+  { key: 'missing', label: 'missing' },
+  { key: 'stale', label: 'stale' },
+  { key: 'orphan', label: 'orphan' },
+  { key: 'valid', label: 'valid' },
 ];
 
 function formatIssueSummary(counts: HealthCounts): string {
@@ -104,22 +103,26 @@ export function LensBar({
         {lensMode === 'health' ? (
           <>
             <div className="ag-lens-legend" aria-label="Node health legend">
-              {HEALTH_LEGEND.map((item) => (
-                <span key={item.key} className="ag-lens-legend-pill tabular-nums">
+              {HEALTH_LEGEND.map((item) => {
+                const count = healthCounts ? healthCounts[item.key] : 0;
+                return (
                   <span
-                    className="ag-dot"
-                    style={{ backgroundColor: item.color }}
-                    aria-hidden="true"
-                  />
-                  <span>{healthCounts ? healthCounts[item.key] : 0}</span>
-                  <span className="ag-lens-legend-label">{item.label}</span>
-                </span>
-              ))}
+                    key={item.key}
+                    className="ag-status-badge ag-lens-legend-badge tabular-nums"
+                    data-status={item.key}
+                    data-zero={count === 0 ? 'true' : undefined}
+                  >
+                    <strong>{count}</strong>
+                    <span>{item.label}</span>
+                  </span>
+                );
+              })}
             </div>
 
             {isValidationStale ? (
               <span
-                className="ag-inspector-token ag-inspector-token-warn"
+                className="ag-status-badge"
+                data-status="stale"
                 title="Registry changed since last validation run"
               >
                 Stale
@@ -151,7 +154,8 @@ export function LensBar({
           <div className="ag-lens-actions">
             {isValidationStale ? (
               <span
-                className="ag-inspector-token ag-inspector-token-warn"
+                className="ag-status-badge"
+                data-status="stale"
                 title="Registry changed since last validation run"
               >
                 Stale
@@ -160,20 +164,11 @@ export function LensBar({
             {hasAttentionIssues && healthCounts ? (
               <button
                 type="button"
-                className="ag-lens-issue-pill tabular-nums"
+                className="ag-status-badge ag-status-badge-btn tabular-nums"
+                data-status={healthCounts.errors > 0 ? 'missing' : 'stale'}
                 onClick={onOpenIssuesQueue}
                 title="Open Issues Queue in bottom Telemetry Drawer"
               >
-                <span
-                  className="ag-dot"
-                  style={{
-                    backgroundColor:
-                      healthCounts.errors > 0
-                        ? HEALTH_STATUS_HEX.missing
-                        : HEALTH_STATUS_HEX.stale,
-                  }}
-                  aria-hidden="true"
-                />
                 <span>{formatIssueSummary(healthCounts)}</span>
               </button>
             ) : null}

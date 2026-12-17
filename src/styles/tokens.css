@@ -23,11 +23,27 @@
   --accent-purple-dim: rgba(139, 92, 246, 0.14);
   --accent-purple-border: rgba(139, 92, 246, 0.42);
 
-  /* Semantic Status Dots (muted, non-neon) */
+  /* Crisp Architectural Radii */
+  --radius-none: 0px;
+  --radius-xs: 2px;
+  --radius-sm: 2px;
+  --radius-md: 3px;
+
+  /* Semantic Status Colors (Canvas hexes + WCAG-AA Solid Badge Fills) */
   --status-valid: #22c55e;
   --status-stale: #f59e0b;
   --status-missing: #ef4444;
   --status-virtual: #64748b;
+
+  --status-valid-bg: #15803d;
+  --status-valid-hover: #166534;
+  --status-stale-bg: #b45309;
+  --status-stale-hover: #92400e;
+  --status-missing-bg: #dc2626;
+  --status-missing-hover: #b91c1c;
+  --status-virtual-bg: #475569;
+  --status-virtual-hover: #334155;
+  --status-text: #ffffff;
 
   /* Circular Graph Node Category Palette */
   --node-pages: #a78bfa;
@@ -51,6 +67,7 @@ body,
   margin: 0;
   background-color: var(--bg-canvas);
   color: var(--text-primary);
+  caret-color: var(--accent-purple);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;

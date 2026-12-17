@@ -35,11 +35,22 @@
   --accent-purple-dim: rgba(139, 92, 246, 0.14);
   --accent-purple-border: rgba(139, 92, 246, 0.42);
 
-  /* Semantic Status Dots (muted, non-neon) */
+  /* Crisp Architectural Radii */
+  --radius-none: 0px;
+  --radius-xs: 2px;
+  --radius-sm: 2px;
+  --radius-md: 3px;
+
+  /* Semantic Status Colors (Canvas hexes + WCAG-AA Solid Badge Fills, white text) */
   --status-valid: #22c55e;
   --status-stale: #f59e0b;
   --status-missing: #ef4444;
   --status-virtual: #64748b;
+  --status-valid-bg: #15803d;
+  --status-stale-bg: #b45309;
+  --status-missing-bg: #dc2626;
+  --status-virtual-bg: #475569;
+  --status-text: #ffffff;
 
   /* Circular Graph Node Category Palette */
   --node-pages: #a78bfa;
@@ -82,4 +93,4 @@
 - **No purple overload**: Purple (`#8b5cf6`) appears ONLY on the logo mark, active nav/selection ring, and 1 primary/hero card or primary CTA per view. Everything else stays matte black, charcoal, and dark slate gray.
 - **No generic SaaS gradients**: Never apply multi-stop blue-to-purple gradients, glowing neon blurs, or glassmorphism blur soup.
 - **No rectangular graph nodes**: All graph nodes remain circular across Overview, Focus, Blast Radius, and CSS Cascade views.
-- **No cards-inside-cards clutter**: Use `1px` hairlines (`--border-subtle`) and generous dark negative space instead of heavy drop-shadows or nested pill walls.
+- **No cards-inside-cards clutter**: Use `1px` hairlines (`--border-subtle`), crisp `2px`–`3px` corners, solid contrasting status badges (no status dots), and generous dark negative space instead of heavy drop-shadows, soft rounded cards, or nested pill walls.

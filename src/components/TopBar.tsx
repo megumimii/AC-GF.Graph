@@ -7,7 +7,6 @@ interface TopBarProps {
   stats: GraphStats | null;
   isLoading: boolean;
   isShuttingDown: boolean;
-  isLiveConnected?: boolean;
   issueCountOverride?: number;
   hasErrors?: boolean;
   isValidating?: boolean;
@@ -24,7 +23,6 @@ export function TopBar({
   stats,
   isLoading,
   isShuttingDown,
-  isLiveConnected = false,
   issueCountOverride,
   hasErrors,
   isValidating = false,
@@ -38,11 +36,11 @@ export function TopBar({
 
   const issueCount = issueCountOverride ?? stats?.issueCount ?? 0;
   const resolvedHasErrors = hasErrors ?? issueCount > 0;
-  const issueDotColor = resolvedHasErrors
-    ? 'var(--status-missing)'
+  const issueStatus = resolvedHasErrors
+    ? 'missing'
     : issueCount > 0
-      ? 'var(--status-stale)'
-      : 'var(--status-valid)';
+      ? 'stale'
+      : 'valid';
 
   return (
     <header className="ag-topbar">
@@ -56,25 +54,6 @@ export function TopBar({
           <circle cx="15" cy="20" r="3.5" fill="var(--accent-purple-strong)" />
         </svg>
         <span className="ag-brand-title">AG-CF.Graph</span>
-        <span
-          className="ag-brand-badge ag-live-badge"
-          title={
-            isLiveConnected
-              ? 'Live WebSocket watcher connected to ProjectIntelligence'
-              : 'WebSocket disconnected — manual refresh mode'
-          }
-        >
-          <span
-            className="ag-dot"
-            style={{
-              backgroundColor: isLiveConnected
-                ? 'var(--status-valid)'
-                : 'var(--status-virtual)',
-            }}
-            aria-hidden="true"
-          />
-          <span>{isLiveConnected ? 'Live' : 'Manual'}</span>
-        </span>
       </div>
 
       <div className="ag-topbar-controls">
@@ -100,26 +79,21 @@ export function TopBar({
 
         {stats ? (
           <div className="ag-telemetry-strip tabular-nums" aria-label="Graph telemetry counts">
-            <span className="ag-telemetry-pill">
-              <span className="ag-dot" style={{ backgroundColor: 'var(--node-components)' }} />
-              {stats.nodeCount} nodes
+            <span className="ag-telemetry-readout">
+              <strong>{stats.nodeCount}</strong> nodes
             </span>
-            <span className="ag-telemetry-pill">
-              <span className="ag-dot" style={{ backgroundColor: 'var(--text-secondary)' }} />
-              {stats.edgeCount} edges
+            <span className="ag-telemetry-sep" aria-hidden="true">/</span>
+            <span className="ag-telemetry-readout">
+              <strong>{stats.edgeCount}</strong> edges
             </span>
             <button
               type="button"
-              className="ag-telemetry-pill ag-telemetry-pill-btn"
+              className="ag-status-badge ag-status-badge-btn"
+              data-status={issueStatus}
               onClick={() => onOpenIssuesQueue?.()}
               disabled={isShuttingDown || !onOpenIssuesQueue}
               title="Open Issues Queue in Telemetry Drawer"
             >
-              <span
-                className="ag-dot"
-                style={{ backgroundColor: issueDotColor }}
-                aria-hidden="true"
-              />
               {issueCount} {issueCount === 1 ? 'issue' : 'issues'}
             </button>
           </div>

@@ -447,9 +447,10 @@ export function CssCascadePanel({
                               <span
                                 className={
                                   isWarningKind
-                                    ? 'ag-inspector-token ag-inspector-token-warn'
+                                    ? 'ag-status-badge'
                                     : 'ag-inspector-token'
                                 }
+                                data-status={isWarningKind ? 'stale' : undefined}
                                 data-override-kind={entry.kind}
                               >
                                 {OVERRIDE_LABEL[entry.kind]}

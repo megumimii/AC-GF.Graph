@@ -453,7 +453,7 @@ export function App() {
     [silentRefreshWorkspace, runValidationAndDrift, loadOperations]
   );
 
-  const { isLiveConnected } = usePiLiveSync({
+  usePiLiveSync({
     onRegistryChanged: useCallback(
       (payload: PiRegistryChangedPayload) => {
         void silentRefreshWorkspace(payload.projectIds);
@@ -871,7 +871,9 @@ export function App() {
       <main className="ag-stopped-screen">
         <section className="ag-stopped-card" role="status">
           <div className="ag-status-header">
-            <span className="ag-dot-lg" style={{ backgroundColor: 'var(--text-muted)' }} />
+            <span className="ag-status-badge" data-status="virtual">
+              Stopped
+            </span>
             <h1 className="ag-heading">AG-CF.Graph Stopped</h1>
           </div>
           <p className="ag-prose">
@@ -893,7 +895,6 @@ export function App() {
         stats={normalizedGraph?.stats ?? null}
         isLoading={isLoading}
         isShuttingDown={isShuttingDown}
-        isLiveConnected={isLiveConnected}
         issueCountOverride={
           normalizedGraph ? healthTelemetry.counts.totalQueue : undefined
         }
@@ -1059,25 +1060,32 @@ export function App() {
           />
         </main>
 
-        {hasActiveGraph && inspectorOpen ? (
-          <NodeInspector
-            node={selectedNode}
-            graph={normalizedGraph}
-            isFocusActive={selectedNode !== null && focusDepth !== null}
-            healthSummary={selectedNodeHealth}
-            isBlastRadiusActive={
-              lensMode === 'blast-radius' &&
-              selectedNode !== null &&
-              blastRootNodeId === selectedNode.id
-            }
-            onToggleFocus={() => {
-              if (!selectedNode) return;
-              handleToggleFocusNode(selectedNode.id);
-            }}
-            onAnalyzeBlastRadius={handleAnalyzeBlastRadius}
-            onNavigateNode={focusAndInspectNode}
-            onCloseDrawer={() => setInspectorOpen(false)}
-          />
+        {hasActiveGraph ? (
+          <div
+            className="ag-inspector-dock"
+            data-open={inspectorOpen ? 'true' : 'false'}
+            aria-hidden={!inspectorOpen}
+            inert={!inspectorOpen}
+          >
+            <NodeInspector
+              node={selectedNode}
+              graph={normalizedGraph}
+              isFocusActive={selectedNode !== null && focusDepth !== null}
+              healthSummary={selectedNodeHealth}
+              isBlastRadiusActive={
+                lensMode === 'blast-radius' &&
+                selectedNode !== null &&
+                blastRootNodeId === selectedNode.id
+              }
+              onToggleFocus={() => {
+                if (!selectedNode) return;
+                handleToggleFocusNode(selectedNode.id);
+              }}
+              onAnalyzeBlastRadius={handleAnalyzeBlastRadius}
+              onNavigateNode={focusAndInspectNode}
+              onCloseDrawer={() => setInspectorOpen(false)}
+            />
+          </div>
         ) : null}
       </div>
     </div>

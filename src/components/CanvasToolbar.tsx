@@ -83,7 +83,7 @@ const SEARCH_BAR_STYLE: CSSProperties = {
   padding: '0 10px',
   backgroundColor: 'var(--bg-panel)',
   border: '1px solid var(--border-subtle)',
-  borderRadius: '8px',
+  borderRadius: 'var(--radius-xs)',
 };
 
 const KBD_HINT_STYLE: CSSProperties = {
@@ -92,7 +92,7 @@ const KBD_HINT_STYLE: CSSProperties = {
   color: 'var(--text-muted)',
   backgroundColor: 'var(--bg-card)',
   border: '1px solid var(--border-subtle)',
-  borderRadius: '4px',
+  borderRadius: 'var(--radius-xs)',
   padding: '1px 5px',
   flexShrink: 0,
 };
@@ -115,10 +115,10 @@ const BOTTOM_RIGHT_STYLE: CSSProperties = {
   flexWrap: 'wrap',
   justifyContent: 'flex-end',
   gap: '8px',
-  padding: '5px',
+  padding: '4px',
   backgroundColor: 'var(--bg-panel)',
   border: '1px solid var(--border-subtle)',
-  borderRadius: '9px',
+  borderRadius: 'var(--radius-md)',
   pointerEvents: 'auto',
 };
 
@@ -129,14 +129,14 @@ const SEGMENT_GROUP_STYLE: CSSProperties = {
   padding: '2px',
   backgroundColor: 'var(--bg-rail)',
   border: '1px solid var(--border-subtle)',
-  borderRadius: '6px',
+  borderRadius: 'var(--radius-xs)',
 };
 
 function getSegmentButtonStyle(active: boolean, disabled = false, usePurple = true): CSSProperties {
   return {
     height: '24px',
     padding: '0 8px',
-    borderRadius: '4px',
+    borderRadius: 'var(--radius-xs)',
     border: active
       ? `1px solid ${usePurple ? 'var(--accent-purple-border)' : 'var(--border-strong)'}`
       : '1px solid transparent',
@@ -385,7 +385,7 @@ export function CanvasToolbar({
                 overflowY: 'auto',
                 backgroundColor: 'var(--bg-panel)',
                 border: '1px solid var(--border-strong)',
-                borderRadius: '8px',
+                borderRadius: 'var(--radius-xs)',
                 padding: '4px',
               }}
             >
@@ -419,7 +419,7 @@ export function CanvasToolbar({
                         justifyContent: 'space-between',
                         gap: '10px',
                         padding: '7px 9px',
-                        borderRadius: '6px',
+                        borderRadius: 'var(--radius-xs)',
                         border: isActive
                           ? '1px solid var(--accent-purple-border)'
                           : '1px solid transparent',
@@ -486,7 +486,7 @@ export function CanvasToolbar({
                           color: 'var(--text-secondary)',
                           backgroundColor: 'var(--bg-card)',
                           border: '1px solid var(--border-subtle)',
-                          borderRadius: '4px',
+                          borderRadius: 'var(--radius-xs)',
                           padding: '1px 6px',
                           flexShrink: 0,
                         }}
@@ -518,8 +518,8 @@ export function CanvasToolbar({
                   alignItems: 'center',
                   gap: '6px',
                   height: '26px',
-                  padding: '0 9px',
-                  borderRadius: '9999px',
+                  padding: '0 8px',
+                  borderRadius: 'var(--radius-xs)',
                   backgroundColor: isHidden ? 'var(--bg-rail)' : 'var(--bg-panel)',
                   border: '1px solid var(--border-subtle)',
                   color: isHidden ? 'var(--text-muted)' : 'var(--text-secondary)',
